@@ -326,4 +326,33 @@ class UpdateManagerTest {
         UpdateManager(currentVersion = "4.3.2", updatesDir = errorDir)
         assertTrue(Files.exists(errMsiLog), "last_msi_install.log should be preserved after ERROR for debugging")
     }
+
+    @Test
+    fun `web redirect fallback extracts version from tag URL and builds deterministic installer assets`() {
+        assertEquals(
+            "5.0.0",
+            UpdateManager.extractVersionFromReleaseUrl("https://github.com/Princeyyyy/art-wallpaper/releases/tag/v5.0.0")
+        )
+        assertEquals(
+            "5.0.0",
+            UpdateManager.extractVersionFromReleaseUrl("https://github.com/Princeyyyy/art-wallpaper/releases/tag/V5.0.0?foo=bar")
+        )
+        assertNull(
+            UpdateManager.extractVersionFromReleaseUrl("https://github.com/Princeyyyy/art-wallpaper/releases")
+        )
+
+        val winAsset = UpdateManager.buildFallbackAsset("Princeyyyy", "art-wallpaper", "5.0.0", isMac = false, sizeBytes = 42_000_000L)
+        assertEquals("ArtWallpaper-5.0.0-Windows.msi", winAsset.name)
+        assertEquals(
+            "https://github.com/Princeyyyy/art-wallpaper/releases/download/v5.0.0/ArtWallpaper-5.0.0-Windows.msi",
+            winAsset.browser_download_url
+        )
+
+        val macAsset = UpdateManager.buildFallbackAsset("Princeyyyy", "art-wallpaper", "5.0.0", isMac = true)
+        assertEquals("ArtWallpaper-5.0.0-macOS.dmg", macAsset.name)
+        assertEquals(
+            "https://github.com/Princeyyyy/art-wallpaper/releases/download/v5.0.0/ArtWallpaper-5.0.0-macOS.dmg",
+            macAsset.browser_download_url
+        )
+    }
 }

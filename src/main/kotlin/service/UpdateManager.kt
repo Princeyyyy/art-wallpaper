@@ -188,6 +188,17 @@ open class UpdateManager(
                 return@withContext state
             }
 
+            if (response.statusCode() == 403 || response.statusCode() == 429) {
+                logger.info("GitHub API rate-limited (HTTP ${response.statusCode()}); falling back to web release redirect check")
+                val fallbackState = checkViaWebRedirectFallback()
+                if (fallbackState != null) {
+                    if (!silent || fallbackState is UpdateStatus.Available || _status.value !is UpdateStatus.Available) {
+                        _status.value = fallbackState
+                    }
+                    return@withContext fallbackState
+                }
+            }
+
             if (response.statusCode() != 200) {
                 val state = UpdateStatus.Error("Server returned code ${response.statusCode()}")
                 if (!silent) _status.value = state
@@ -227,6 +238,57 @@ open class UpdateManager(
             val state = UpdateStatus.Error(reason)
             if (!silent) _status.value = state
             return@withContext state
+        }
+    }
+
+    /**
+     * Rate-limit-free fallback when api.github.com returns HTTP 403/429.
+     * Follows https://github.com/<owner>/<repo>/releases/latest to /releases/tag/vX.Y.Z
+     * and constructs the deterministic installer download URL.
+     */
+    private fun checkViaWebRedirectFallback(): UpdateStatus? {
+        return try {
+            val latestWebUrl = "https://github.com/$repoOwner/$repoName/releases/latest"
+            val headReq = HttpRequest.newBuilder()
+                .uri(URI.create(latestWebUrl))
+                .header("User-Agent", "ArtWallpaper-DesktopApp")
+                .timeout(Duration.ofSeconds(15))
+                .method("HEAD", HttpRequest.BodyPublishers.noBody())
+                .build()
+
+            val headResp = client.send(headReq, HttpResponse.BodyHandlers.discarding())
+            val finalUrl = headResp.uri().toString()
+            val latestVersion = extractVersionFromReleaseUrl(finalUrl) ?: return null
+
+            if (isNewerVersion(latestVersion, currentVersion)) {
+                val isMac = System.getProperty("os.name", "").lowercase().contains("mac")
+                val preliminary = buildFallbackAsset(repoOwner, repoName, latestVersion, isMac)
+                val sizeBytes = runCatching {
+                    val assetHead = HttpRequest.newBuilder()
+                        .uri(URI.create(preliminary.browser_download_url))
+                        .header("User-Agent", "ArtWallpaper-DesktopApp")
+                        .timeout(Duration.ofSeconds(10))
+                        .method("HEAD", HttpRequest.BodyPublishers.noBody())
+                        .build()
+                    val assetResp = client.send(assetHead, HttpResponse.BodyHandlers.discarding())
+                    assetResp.headers().firstValueAsLong("Content-Length").orElse(0L)
+                }.getOrDefault(0L)
+
+                val asset = preliminary.copy(size = sizeBytes)
+                logger.info("New update available via web fallback: v$latestVersion (current: v$currentVersion)")
+                UpdateStatus.Available(
+                    latestVersion = latestVersion,
+                    releaseNotes = "New release v$latestVersion is available. Click Install to update.",
+                    asset = asset,
+                    releaseUrl = finalUrl
+                )
+            } else {
+                logger.info("Application is up to date via web fallback (v$currentVersion)")
+                UpdateStatus.UpToDate(currentVersion)
+            }
+        } catch (e: Exception) {
+            logger.warn("Web release redirect fallback failed: ${NetworkErrors.describe(e)}")
+            null
         }
     }
 
@@ -804,6 +866,34 @@ open class UpdateManager(
             } catch (e: Exception) {
                 logger.warn("Failed to clean up updates directory: ${e.message}")
             }
+        }
+
+        internal fun extractVersionFromReleaseUrl(finalUrl: String): String? {
+            val marker = "/releases/tag/"
+            val idx = finalUrl.indexOf(marker)
+            if (idx < 0) return null
+            val rawTag = finalUrl.substring(idx + marker.length)
+                .substringBefore('?')
+                .substringBefore('#')
+                .trim()
+                .trimEnd('/')
+            val cleaned = rawTag.removePrefix("v").removePrefix("V")
+            return cleaned.takeIf { it.isNotBlank() && it.first().isDigit() }
+        }
+
+        internal fun buildFallbackAsset(
+            repoOwner: String,
+            repoName: String,
+            version: String,
+            isMac: Boolean,
+            sizeBytes: Long = 0L
+        ): GithubAsset {
+            val fileName = if (isMac) "ArtWallpaper-$version-macOS.dmg" else "ArtWallpaper-$version-Windows.msi"
+            return GithubAsset(
+                name = fileName,
+                size = sizeBytes,
+                browser_download_url = "https://github.com/$repoOwner/$repoName/releases/download/v$version/$fileName"
+            )
         }
 
         fun isNewerVersion(latest: String, current: String): Boolean {
