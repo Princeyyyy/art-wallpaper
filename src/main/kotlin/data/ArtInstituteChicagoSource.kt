@@ -39,6 +39,7 @@ class ArtInstituteChicagoSource(
     private val logger = LoggerFactory.getLogger(ArtInstituteChicagoSource::class.java)
     private val baseUrl = "https://api.artic.edu/api/v1/artworks/search"
     private val json = Json { ignoreUnknownKeys = true; coerceInputValues = true }
+    private val searchTopics = listOf("painting", "landscape", "portrait", "watercolor", "woodblock", "oil+on+canvas")
 
     @Serializable
     internal data class AicConfig(
@@ -72,12 +73,13 @@ class ArtInstituteChicagoSource(
     override suspend fun fetchRandomArtwork(): Result<Pair<Path, ArtworkMetadata>> {
         return try {
             val result = withContext(Dispatchers.IO) {
-                val page = Random.nextInt(1, 80)
+                val topic = searchTopics.random()
+                val page = Random.nextInt(1, 20)
                 val fields = "id,title,artist_display,date_display,date_start,medium_display,dimensions," +
                     "department_title,credit_line,artwork_type_title,image_id,short_description," +
                     "place_of_origin,main_reference_number"
-                val queryUrl = "$baseUrl?query[term][is_public_domain]=true&fields=$fields&limit=30&page=$page"
-                logger.info("Selecting artwork from Art Institute of Chicago (page=$page)")
+                val queryUrl = "$baseUrl?q=$topic&query[term][is_public_domain]=true&fields=$fields&limit=30&page=$page"
+                logger.info("Selecting artwork from Art Institute of Chicago (topic=$topic, page=$page)")
 
                 val req = HttpRequest.newBuilder()
                     .uri(URI.create(queryUrl))
@@ -110,23 +112,31 @@ class ArtInstituteChicagoSource(
                         continue
                     }
 
-                    val imgUrl = buildIiifImageUrl(iiifBase, imageId, targetWidth)
-                    val imgReq = HttpRequest.newBuilder()
-                        .uri(URI.create(imgUrl))
-                        .header("User-Agent", "ArtWallpaper-DesktopApp")
-                        .timeout(Duration.ofSeconds(20))
-                        .build()
+                    val candidateUrls = listOf(
+                        buildIiifImageUrl(iiifBase, imageId, targetWidth),
+                        "${iiifBase.trimEnd('/')}/$imageId/full/843,/0/default.jpg"
+                    ).distinct()
 
-                    val imgResp = client.send(imgReq, BodyHandlers.ofByteArray())
-                    if (imgResp.statusCode() == 404 || imgResp.statusCode() == 410) {
-                        failedArtworkStore.markFailed(namespacedId)
-                        continue
+                    var winningUrl: String? = null
+                    var bytes: ByteArray? = null
+                    for (url in candidateUrls) {
+                        val imgReq = HttpRequest.newBuilder()
+                            .uri(URI.create(url))
+                            .header("User-Agent", "ArtWallpaper-DesktopApp")
+                            .header("AIC-User-Agent", "ArtWallpaper-DesktopApp (https://github.com/Princeyyyy/art-wallpaper)")
+                            .timeout(Duration.ofSeconds(20))
+                            .build()
+                        val imgResp = client.send(imgReq, BodyHandlers.ofByteArray())
+                        if (imgResp.statusCode() == 200) {
+                            val body = imgResp.body()
+                            if (body != null && body.isNotEmpty()) {
+                                winningUrl = url
+                                bytes = body
+                                break
+                            }
+                        }
                     }
-                    if (imgResp.statusCode() != 200) {
-                        continue
-                    }
-                    val bytes = imgResp.body()
-                    if (bytes == null || bytes.isEmpty()) {
+                    if (winningUrl == null || bytes == null) {
                         failedArtworkStore.markFailed(namespacedId)
                         continue
                     }
@@ -136,7 +146,7 @@ class ArtInstituteChicagoSource(
                     try {
                         tempFile.writeBytes(bytes)
                         val activeSettings = Settings.currentSettings.value
-                        val metadata = buildArtworkMetadata(item, imgUrl)
+                        val metadata = buildArtworkMetadata(item, winningUrl)
                         val processed = imageProcessor.processImage(
                             imagePath = tempFile,
                             fitMode = activeSettings.wallpaperFitMode,

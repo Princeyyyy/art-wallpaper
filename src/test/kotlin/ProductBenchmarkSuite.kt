@@ -303,6 +303,52 @@ class ProductBenchmarkSuite {
                 println(String.format("Warm Met Fetch #%d (cached dept + dl + render): %.0f ms -> %s", idx + 1, ms, label))
             }
             println("Filtered/Rejected IDs recorded during live run: ${failed.size()}")
+
+            // Live Cleveland Museum of Art fetch
+            val cmaSource = ClevelandMuseumSource(client, liveDir.resolve("cache-cma"), history, failed)
+            var cmaLabel = "FAILED"
+            val cmaMs = measureNanoTime {
+                val res = cmaSource.fetchRandomArtwork()
+                cmaLabel = if (res.isSuccess) {
+                    val (p, m) = res.getOrThrow()
+                    "${m.title} (${m.artist}) [${(p.fileSize() / 1024.0).roundToInt()} KB]"
+                } else {
+                    "ERROR: ${res.exceptionOrNull()?.message}"
+                }
+            } / 1_000_000.0
+            println(String.format("Live Cleveland Museum Fetch (1-shot + render): %.0f ms -> %s", cmaMs, cmaLabel))
+
+            // Live Art Institute of Chicago fetch
+            val aicSource = ArtInstituteChicagoSource(client, liveDir.resolve("cache-aic"), history, failed)
+            var aicLabel = "FAILED"
+            val aicMs = measureNanoTime {
+                val res = aicSource.fetchRandomArtwork()
+                aicLabel = if (res.isSuccess) {
+                    val (p, m) = res.getOrThrow()
+                    "${m.title} (${m.artist}) [${(p.fileSize() / 1024.0).roundToInt()} KB]"
+                } else {
+                    "ERROR: ${res.exceptionOrNull()?.message}"
+                }
+            } / 1_000_000.0
+            println(String.format("Live Art Institute Chicago (IIIF + render)   : %.0f ms -> %s", aicMs, aicLabel))
+
+            // Instant Prefetch Swap benchmark
+            val provider = ArtworkProvider(
+                client = client,
+                cacheDir = liveDir.resolve("cache-prefetch"),
+                artworksDir = liveDir.resolve("artworks-prefetch"),
+                historyManager = history,
+                sources = listOf(cmaSource, aicSource, source)
+            )
+            val prefetchOk = provider.prefetchNextArtwork()
+            var swapLabel = "SKIPPED"
+            val swapMs = measureNanoTime {
+                if (prefetchOk) {
+                    val res = provider.fetchArtwork()
+                    swapLabel = if (res.isSuccess) res.getOrThrow().second.title else "FAILED"
+                }
+            } / 1_000_000.0
+            println(String.format("Prefetched Instant Swap ('Next Artwork')     : %.2f ms -> %s", swapMs, swapLabel))
         }
     }
 }

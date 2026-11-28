@@ -14,6 +14,7 @@ import {
   RefreshCw,
   HardDrive,
   Compass,
+  Coffee,
 } from "lucide-react";
 import { ThemeToggle } from "../components/ThemeProvider";
 import { GalleryWalk, ALL_MASTERPIECES, Artwork } from "../components/GalleryWalk";
@@ -97,6 +98,16 @@ export default function GallerySalon() {
           >
             Terms
           </Link>
+
+          <a
+            href="https://buymeacoffee.com/princeyyyy"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="hidden sm:inline-flex items-center gap-1.5 text-[var(--paper-muted)] hover:text-[var(--gallery-gold)] transition-colors"
+          >
+            <Coffee className="w-3.5 h-3.5 text-[var(--gallery-gold)]" />
+            <span>Buy Me a Coffee</span>
+          </a>
 
           {/* Three-Way Theme Switcher (Auto, Light, Dark) */}
           <ThemeToggle />
@@ -538,7 +549,7 @@ export default function GallerySalon() {
             <span>·</span>
             <span>Zero Telemetry</span>
             <span>·</span>
-            <span>Met Museum Open Access</span>
+            <span>The Met, Cleveland & Art Institute of Chicago</span>
             <span>·</span>
             <a
               href="https://github.com/Princeyyyy/art-wallpaper"
@@ -548,6 +559,19 @@ export default function GallerySalon() {
             >
               <span>GitHub Repository</span>
               <ExternalLink className="w-3 h-3" />
+            </a>
+          </div>
+
+          <div className="mt-6 flex justify-center">
+            <a
+              href="https://buymeacoffee.com/princeyyyy"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-2 px-4 py-2 rounded border border-[var(--gallery-gold)]/40 bg-[var(--surface-elevated)] hover:border-[var(--gallery-gold)] text-xs text-[var(--paper-white)] hover:text-[var(--gallery-gold)] transition-all shadow-sm"
+            >
+              <Coffee className="w-3.5 h-3.5 text-[var(--gallery-gold)]" />
+              <span className="font-medium tracking-wide">Enjoying the gallery? Buy me a coffee</span>
+              <ExternalLink className="w-3 h-3 opacity-70" />
             </a>
           </div>
         </div>
@@ -564,11 +588,21 @@ export default function GallerySalon() {
               A non-commercial desktop gallery application. Maintained by Prince.
             </p>
             <p className="text-[10px] text-[var(--paper-dim)] mt-1">
-              Public domain imagery courtesy of The Metropolitan Museum of Art Open Access Collection.
+              Public domain imagery courtesy of The Metropolitan Museum of Art, The Cleveland Museum of Art, and The Art Institute of Chicago.
             </p>
           </div>
 
           <div className="flex flex-wrap items-center justify-center md:justify-end gap-5 text-[11px] text-[var(--paper-muted)]">
+            <a
+              href="https://buymeacoffee.com/princeyyyy"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1 text-[var(--gallery-gold)] hover:underline transition-colors"
+            >
+              <Coffee className="w-3 h-3" />
+              <span>Buy Me a Coffee</span>
+            </a>
+            <span>·</span>
             <Link href="/privacy" className="hover:text-[var(--gallery-gold)] transition-colors">
               Privacy Policy
             </Link>
