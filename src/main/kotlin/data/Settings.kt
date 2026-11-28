@@ -31,6 +31,23 @@ enum class WallpaperFitMode {
     AMBIENT_BLUR
 }
 
+@androidx.compose.runtime.Immutable
+@Serializable
+enum class FrameStyle(val label: String) {
+    CLASSIC_WALNUT("Classic Walnut"),
+    GALLERY_BLACK("Gallery Matte Black"),
+    ARCHIVAL_WHITE_MAT("Archival White Mat"),
+    FRAMELESS_AMBIENT("Frameless Ambient")
+}
+
+@androidx.compose.runtime.Immutable
+@Serializable
+enum class MultiMonitorMode(val label: String) {
+    PRIMARY_ONLY("Primary Display"),
+    SYNCED_PER_DISPLAY("Same Art (Native Per Display)"),
+    INDEPENDENT_PER_DISPLAY("Unique Art Per Display")
+}
+
 // Fix #11 (Medium): Mark Settings as @Immutable so Compose compiler skips unnecessary
 // recompositions of deep composable subtrees when settings remain unchanged.
 @androidx.compose.runtime.Immutable
@@ -51,7 +68,15 @@ data class Settings(
     val hasSetUpdateTime: Boolean = true,
     val themeMode: AppTheme = AppTheme.SYSTEM,
     val wallpaperFitMode: WallpaperFitMode = WallpaperFitMode.AMBIENT_BLUR,
-    val syncLockScreen: Boolean = false
+    val syncLockScreen: Boolean = false,
+    val enabledSources: Set<String> = setOf("met", "cma", "aic"),
+    val enabledDepartments: Set<String> = emptySet(),
+    val rotateFavoritesOnly: Boolean = false,
+    val preferDarkArtInDarkMode: Boolean = false,
+    val frameStyle: FrameStyle = FrameStyle.CLASSIC_WALNUT,
+    val showMuseumPlaque: Boolean = false,
+    val multiMonitorMode: MultiMonitorMode = MultiMonitorMode.SYNCED_PER_DISPLAY,
+    val rotationPaused: Boolean = false
 ) {
     @kotlinx.serialization.Transient
     private val logger = LoggerFactory.getLogger(Settings::class.java)

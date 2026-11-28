@@ -7,10 +7,32 @@ import java.nio.file.Path
 /**
  * Common cross-platform interface for desktop background wallpaper control.
  */
+data class DisplayInfo(
+    val id: String,
+    val width: Int,
+    val height: Int,
+    val isPrimary: Boolean
+)
+
 interface WallpaperService {
     fun setWallpaper(imagePath: Path): Result<Unit>
     fun setLockScreenWallpaper(imagePath: Path): Result<Unit> = Result.success(Unit)
-    fun getCurrentWallpaper(): Path? = null
+    fun getCurrentWallpaper(): Path?
+    fun getDisplays(): List<DisplayInfo> = runCatching {
+        val ge = java.awt.GraphicsEnvironment.getLocalGraphicsEnvironment()
+        val defaultDev = ge.defaultScreenDevice
+        ge.screenDevices.mapIndexed { idx, dev ->
+            val mode = dev.displayMode
+            DisplayInfo(
+                id = dev.iDstring.ifBlank { "display-$idx" },
+                width = mode.width.coerceAtLeast(800),
+                height = mode.height.coerceAtLeast(600),
+                isPrimary = dev === defaultDev
+            )
+        }
+    }.getOrDefault(emptyList())
+
+    fun setWallpaperForDisplay(displayId: String, imagePath: Path): Result<Unit> = setWallpaper(imagePath)
 
     companion object {
         fun create(): WallpaperService {

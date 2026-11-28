@@ -50,6 +50,9 @@ class MetMuseumSource(
         14  // Islamic Art (Persian, Mughal & Ottoman miniature paintings & illuminated folios)
     )
 ) : ArtworkSource {
+    override val sourceId: String = "met"
+    override val displayName: String = "The Metropolitan Museum of Art"
+
     private val logger = LoggerFactory.getLogger(MetMuseumSource::class.java)
     private val baseUrl = "https://collectionapi.metmuseum.org/public/collection/v1"
     private val json = Json { ignoreUnknownKeys = true }
@@ -92,6 +95,7 @@ class MetMuseumSource(
         val objectBeginDate: Int = 0,
         val objectEndDate: Int = 0,
         val primaryImage: String = "",
+        val primaryImageSmall: String = "",
         val medium: String = "",
         val dimensions: String = "",
         val department: String = "",
@@ -108,8 +112,7 @@ class MetMuseumSource(
     )
 
     private sealed class CandidateOutcome {
-        // Fix #6 (Medium): Stream image bytes directly to disk temporary files rather than
-        // buffering up to 60MB of raw byte arrays in JVM heap during parallel candidate races.
+        data class MetadataReady(val candidateId: Int, val artwork: ArtworkResponse) : CandidateOutcome()
         data class Success(val candidateId: Int, val artwork: ArtworkResponse, val imageFile: Path) : CandidateOutcome()
         data class PermanentFailure(val candidateId: Int, val reason: String) : CandidateOutcome()
         data class TransientFailure(val candidateId: Int, val error: Exception) : CandidateOutcome()
@@ -214,7 +217,7 @@ class MetMuseumSource(
         for (candidateId in batch) {
             val job = launch(Dispatchers.IO) {
                 val outcome = try {
-                    fetchCandidateRaw(candidateId)
+                    fetchCandidateMetadata(candidateId)
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
@@ -254,6 +257,53 @@ class MetMuseumSource(
                         rateLimited = true
                         jobs.forEach { it.cancel() }
                         break
+                    }
+                    is CandidateOutcome.MetadataReady -> {
+                        // Cancel losing in-flight metadata requests immediately, then download ONLY the winning image.
+                        jobs.forEach { it.cancel() }
+                        val downloadOutcome = try {
+                            downloadCandidateImage(outcome.artwork)
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (e: Exception) {
+                            if (NetworkErrors.isNetworkFailure(e)) {
+                                throw NetworkUnavailableException(NetworkErrors.describe(e), e)
+                            }
+                            CandidateOutcome.TransientFailure(outcome.candidateId, e)
+                        }
+                        when (downloadOutcome) {
+                            is CandidateOutcome.Success -> {
+                                downloadedFiles.add(downloadOutcome.imageFile)
+                                try {
+                                    winner = processWinningCandidate(downloadOutcome)
+                                    break
+                                } catch (e: CancellationException) {
+                                    throw e
+                                } catch (e: Exception) {
+                                    if (NetworkErrors.isNetworkFailure(e)) {
+                                        throw NetworkUnavailableException(NetworkErrors.describe(e), e)
+                                    }
+                                    logger.debug("Winner ${outcome.candidateId} failed image processing (${e.message}), marking failed")
+                                    permanentFailures.add(outcome.candidateId.toString())
+                                    lastError = e
+                                }
+                            }
+                            is CandidateOutcome.PermanentFailure -> {
+                                permanentFailures.add(downloadOutcome.candidateId.toString())
+                            }
+                            is CandidateOutcome.RateLimited -> {
+                                rateLimited = true
+                                lastError = downloadOutcome.error
+                                break
+                            }
+                            is CandidateOutcome.TransientFailure -> {
+                                lastError = downloadOutcome.error
+                            }
+                            is CandidateOutcome.NetworkFailure -> {
+                                throw NetworkUnavailableException(NetworkErrors.describe(downloadOutcome.error), downloadOutcome.error)
+                            }
+                            else -> Unit
+                        }
                     }
                     is CandidateOutcome.Success -> {
                         downloadedFiles.add(outcome.imageFile)
@@ -463,7 +513,7 @@ class MetMuseumSource(
         finalIds
     }
 
-    private fun fetchCandidateRaw(objectId: Int): CandidateOutcome {
+    private fun fetchCandidateMetadata(objectId: Int): CandidateOutcome {
         val artworkRequest = HttpRequest.newBuilder()
             .uri(URI.create("$baseUrl/objects/$objectId"))
             .header("User-Agent", "ArtWallpaper-DesktopApp")
@@ -483,7 +533,7 @@ class MetMuseumSource(
         }
 
         val artwork = json.decodeFromString<ArtworkResponse>(artworkResponse.body())
-        if (artwork.primaryImage.isBlank()) {
+        if (artwork.primaryImage.isBlank() && artwork.primaryImageSmall.isBlank()) {
             return CandidateOutcome.PermanentFailure(objectId, "blank primaryImage")
         }
         if (!isFineArtWallpaperCandidate(artwork)) {
@@ -492,9 +542,20 @@ class MetMuseumSource(
                 "non-pictorial object (${artwork.title} / ${artwork.classification} / ${artwork.medium})"
             )
         }
+        return CandidateOutcome.MetadataReady(objectId, artwork)
+    }
+
+    private fun downloadCandidateImage(artwork: ArtworkResponse): CandidateOutcome {
+        val objectId = artwork.objectID
+        val targetWidth = imageProcessor.getScreenDimensions().first
+        val imageUrl = if (targetWidth <= 1920 && artwork.primaryImageSmall.isNotBlank()) {
+            artwork.primaryImageSmall
+        } else {
+            artwork.primaryImage.ifBlank { artwork.primaryImageSmall }
+        }
 
         val imageRequest = HttpRequest.newBuilder()
-            .uri(URI.create(artwork.primaryImage))
+            .uri(URI.create(imageUrl))
             .header("User-Agent", "ArtWallpaper-DesktopApp")
             .timeout(Duration.ofSeconds(20))
             .build()
@@ -527,10 +588,15 @@ class MetMuseumSource(
         val tempFile = outcome.imageFile
 
         try {
-            val fitMode = Settings.currentSettings.value.wallpaperFitMode
-            val processedFile = imageProcessor.processImage(tempFile, fitMode)
-            tempFile.deleteIfExists()
+            val activeSettings = Settings.currentSettings.value
             val metadata = buildArtworkMetadata(artwork)
+            val processedFile = imageProcessor.processImage(
+                imagePath = tempFile,
+                fitMode = activeSettings.wallpaperFitMode,
+                frameStyle = activeSettings.frameStyle,
+                plaqueMetadata = if (activeSettings.showMuseumPlaque) metadata else null
+            )
+            tempFile.deleteIfExists()
 
             return processedFile to metadata
         } catch (e: Exception) {

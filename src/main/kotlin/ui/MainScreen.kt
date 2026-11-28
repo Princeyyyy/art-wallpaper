@@ -718,6 +718,8 @@ fun MainScreen(
                                                     }
                                                 }
 
+                                                val favoriteIds by serviceController.favoriteIds.collectAsState()
+                                                val isPinnedFavorite = metadata.id in favoriteIds
                                                 Row(
                                                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                                                     verticalAlignment = Alignment.CenterVertically
@@ -727,6 +729,11 @@ fun MainScreen(
                                                         onClick = { showArtworkDetails = true }
                                                     )
                                                     PlacardActionChip(
+                                                        text = if (isPinnedFavorite) "Pinned" else "Pin",
+                                                        highlighted = isPinnedFavorite,
+                                                        onClick = { serviceController.toggleFavorite(metadata.id) }
+                                                    )
+                                                    PlacardActionChip(
                                                         text = if (copiedCitation) "Copied" else "Cite",
                                                         highlighted = copiedCitation,
                                                         onClick = {
@@ -734,15 +741,21 @@ fun MainScreen(
                                                             copiedCitation = true
                                                         }
                                                     )
-                                                    val metUrl = buildMetMuseumUrl(metadata)
-                                                    if (metUrl != null) {
+                                                    val museumUrl = metadata.objectUrl?.takeIf { it.isNotBlank() }
+                                                        ?: buildMetMuseumUrl(metadata)
+                                                    val museumLabel = when {
+                                                        metadata.source.contains("Cleveland", ignoreCase = true) -> "Cleveland"
+                                                        metadata.source.contains("Chicago", ignoreCase = true) -> "Art Institute"
+                                                        else -> "The Met"
+                                                    }
+                                                    if (museumUrl != null) {
                                                         PlacardActionChip(
-                                                            text = "The Met",
+                                                            text = museumLabel,
                                                             onClick = {
                                                                 try {
-                                                                    uriHandler.openUri(metUrl)
+                                                                    uriHandler.openUri(museumUrl)
                                                                 } catch (e: Exception) {
-                                                                    logger.warn("Could not open Met page", e)
+                                                                    logger.warn("Could not open museum page", e)
                                                                 }
                                                             }
                                                         )
@@ -987,9 +1000,16 @@ fun MainScreen(
                     onOpenUpdateDetails = { showUpdateDialog = true },
                     onSettingsChange = { newSettings ->
                         val wasSyncLockScreen = currentSettings.syncLockScreen
+                        val frameOrPlaqueChanged = currentSettings.frameStyle != newSettings.frameStyle ||
+                            currentSettings.showMuseumPlaque != newSettings.showMuseumPlaque
+                        val sourceOrTasteChanged = currentSettings.enabledSources != newSettings.enabledSources ||
+                            currentSettings.preferDarkArtInDarkMode != newSettings.preferDarkArtInDarkMode
                         Settings.updateCurrentSettings(newSettings)
                         serviceController.wallpaperManager.updateSettings(newSettings)
                         onSettingsChange(newSettings)
+                        if (frameOrPlaqueChanged || sourceOrTasteChanged) {
+                            serviceController.clearPrefetch()
+                        }
                         if (!MacPlatform.isMac && newSettings.syncLockScreen && !wasSyncLockScreen) {
                             coroutineScope.launch(Dispatchers.IO) {
                                 serviceController.wallpaperManager.syncLockScreenWithCurrentWallpaper()

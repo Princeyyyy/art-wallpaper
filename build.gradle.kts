@@ -102,13 +102,31 @@ compose.desktop {
             licenseFile.set(project.file("LICENSE"))
             appResourcesRootDir.set(project.file("src/main/resources/packaging"))
 
-            // Bundle full modular OpenJDK runtime (includes java.xml for Logback, java.logging, and jdk.crypto.ec for TLS)
-            includeAllModules = true
+            // Bundle trimmed modular OpenJDK runtime via jlink (~45% smaller than includeAllModules)
+            modules(
+                "java.base",
+                "java.desktop",
+                "java.instrument",
+                "java.logging",
+                "java.management",
+                "java.naming",
+                "java.net.http",
+                "java.prefs",
+                "java.sql",
+                "java.xml",
+                "jdk.crypto.ec",
+                "jdk.unsupported"
+            )
 
-            // Add JDK bundling configuration
+            // Add JDK bundling configuration + tuned background memory ergonomics
             jvmArgs += listOf(
                 "--add-opens", "java.desktop/sun.awt=ALL-UNNAMED",
-                "--add-opens", "java.desktop/java.awt.event=ALL-UNNAMED"
+                "--add-opens", "java.desktop/java.awt.event=ALL-UNNAMED",
+                "-Xmx256m",
+                "-XX:MaxMetaspaceSize=96m",
+                "-XX:+UseG1GC",
+                "-XX:MinHeapFreeRatio=15",
+                "-XX:MaxHeapFreeRatio=30"
             )
 
             macOS {

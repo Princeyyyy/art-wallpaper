@@ -65,7 +65,10 @@ fun main(args: Array<String>) {
         val connectivityChecker = ConnectivityChecker()
         val wallpaperService = WallpaperService.create()
         val historyManager = HistoryManager()
-        val artworkStorage = ArtworkStorageManager()
+        val favoritesManager = service.FavoritesManager()
+        val artworkStorage = ArtworkStorageManager(
+            favoritesProvider = { favoritesManager.getFavoriteIds() }
+        )
         val artworkProvider = ArtworkProvider(
             historyManager = historyManager,
             connectivityChecker = connectivityChecker,
@@ -77,14 +80,16 @@ fun main(args: Array<String>) {
             artworkStorage = artworkStorage,
             historyManager = historyManager,
             connectivityChecker = connectivityChecker,
-            settings = settings
+            settings = settings,
+            favoritesManager = favoritesManager
         )
 
         val controller = ServiceController(
             wallpaperManager = wallpaperManager,
             artworkStorage = artworkStorage,
             historyManager = historyManager,
-            artworkProvider = artworkProvider
+            artworkProvider = artworkProvider,
+            favoritesManager = favoritesManager
         )
 
         // Setup system tray and window

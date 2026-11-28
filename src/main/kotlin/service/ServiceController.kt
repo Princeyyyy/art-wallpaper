@@ -24,7 +24,8 @@ class ServiceController(
     val wallpaperManager: WallpaperManager,
     private val artworkStorage: ArtworkStorageManager,
     private val historyManager: HistoryManager,
-    private val artworkProvider: ArtworkProvider
+    private val artworkProvider: ArtworkProvider,
+    private val favoritesManager: FavoritesManager? = null
 ) {
     private val logger = LoggerFactory.getLogger(ServiceController::class.java)
     private val _isServiceRunning = MutableStateFlow(false)
@@ -234,6 +235,20 @@ class ServiceController(
 
     fun updateStoredMetadata(metadata: ArtworkMetadata) {
         artworkStorage.updateArtworkMetadata(metadata)
+    }
+
+    val favoriteIds: StateFlow<Set<String>>
+        get() = favoritesManager?.favorites ?: MutableStateFlow(emptySet())
+
+    fun isFavorite(id: String): Boolean = favoritesManager?.isFavorite(id) ?: false
+
+    fun toggleFavorite(id: String): Boolean = favoritesManager?.toggleFavorite(id) ?: false
+
+    fun exportArtwork(id: String, destination: Path): Result<Path> =
+        artworkStorage.exportArtwork(id, destination)
+
+    fun clearPrefetch() {
+        artworkProvider.clearPrefetch()
     }
 
     private fun startCleanupJob() {

@@ -40,7 +40,8 @@ class WallpaperManager(
     private val historyManager: HistoryManager,
     private val connectivityChecker: ConnectivityChecker = ConnectivityChecker(),
     private var settings: Settings,
-    private val stateFile: Path = Path.of(System.getProperty("user.home"), ".artwallpaper", "wallpaper_state.json")
+    private val stateFile: Path = Path.of(System.getProperty("user.home"), ".artwallpaper", "wallpaper_state.json"),
+    private val favoritesManager: FavoritesManager? = null
 ) {
     private val logger = LoggerFactory.getLogger(WallpaperManager::class.java)
     private val scope = CoroutineScope(Dispatchers.Default + SupervisorJob())
@@ -387,12 +388,18 @@ class WallpaperManager(
 
         try {
             updateRetryPolicy.execute {
-                if (!connectivityChecker.isNetworkAvailable()) {
-                    throw NetworkUnavailableException()
+                val activeSettings = currentActiveSettings
+                val favoriteCandidate = selectFavoriteRotationCandidate(activeSettings)
+                val (storedPath, metadata) = if (favoriteCandidate != null) {
+                    favoriteCandidate
+                } else {
+                    if (!connectivityChecker.isNetworkAvailable()) {
+                        throw NetworkUnavailableException()
+                    }
+                    val artwork = artworkProvider.fetchArtwork().getOrThrow()
+                    val savedPath = artworkStorage.saveArtwork(artwork.first, artwork.second)
+                    savedPath to artwork.second
                 }
-
-                val artwork = artworkProvider.fetchArtwork().getOrThrow()
-                val storedPath = artworkStorage.saveArtwork(artwork.first, artwork.second)
 
                 wallpaperService.setWallpaper(storedPath).getOrThrow()
                 syncLockScreenIfEnabled(storedPath)
@@ -400,8 +407,8 @@ class WallpaperManager(
                 val now = System.currentTimeMillis()
                 val rotationDate = LocalDate.now().toString()
                 val slot = currentScheduleSlot()
-                lastSuccessfulArtwork = storedPath to artwork.second
-                _currentArtwork.value = storedPath to artwork.second
+                lastSuccessfulArtwork = storedPath to metadata
+                _currentArtwork.value = storedPath to metadata
                 lastScheduledUpdateTime = now
                 lastUpdateTime = now
                 lastRotationDate = rotationDate
@@ -410,11 +417,12 @@ class WallpaperManager(
                 scheduleChangedBypassCooldown = false
 
                 // Add to history so it isn't repeated
-                historyManager.addToHistory(artwork.second)
+                historyManager.addToHistory(metadata)
 
-                saveState(artwork.second, now, now, rotationDate, slot)
-                artworkProvider.cleanupCacheFiles(artwork.second.id)
-                logger.info("Wallpaper updated: ${artwork.second.title} (date=$rotationDate, slot=$slot)")
+                saveState(metadata, now, now, rotationDate, slot)
+                artworkProvider.cleanupCacheFiles(metadata.id)
+                logger.info("Wallpaper updated: ${metadata.title} (date=$rotationDate, slot=$slot)")
+                triggerBackgroundPrefetchIfAppropriate()
             }
         } catch (e: CancellationException) {
             throw e
@@ -516,6 +524,10 @@ class WallpaperManager(
         val now = LocalDateTime.now()
         val todayStr = now.toLocalDate().toString()
         val activeSettings = currentActiveSettings
+        if (activeSettings.rotationPaused) {
+            logger.debug("Skipping periodic check: daily rotation is paused")
+            return
+        }
         val currentSlot = currentScheduleSlot(activeSettings)
         val scheduledTime = LocalDateTime.of(
             now.toLocalDate(),
@@ -589,10 +601,17 @@ class WallpaperManager(
 
     suspend fun setNextWallpaperManually() {
         try {
+            val activeSettings = currentActiveSettings
+            val favoriteCandidate = selectFavoriteRotationCandidate(activeSettings)
+            if (favoriteCandidate != null) {
+                setWallpaperManually(favoriteCandidate.first, favoriteCandidate.second)
+                return
+            }
             val artwork = artworkProvider.fetchArtwork().getOrThrow()
             val storedPath = artworkStorage.saveArtwork(artwork.first, artwork.second)
             setWallpaperManually(storedPath, artwork.second)
             artworkStorage.cleanupOldArtworks()
+            triggerBackgroundPrefetchIfAppropriate()
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -601,19 +620,51 @@ class WallpaperManager(
         }
     }
 
+    private fun selectFavoriteRotationCandidate(activeSettings: Settings): Pair<Path, ArtworkMetadata>? {
+        if (!activeSettings.rotateFavoritesOnly) return null
+        val favIds = favoritesManager?.getFavoriteIds().orEmpty()
+        if (favIds.isEmpty()) return null
+        val storedFavs = artworkStorage.getStoredArtworks().filter { (_, meta) -> meta.id in favIds }
+        if (storedFavs.isEmpty()) return null
+        val currentId = _currentArtwork.value?.second?.id
+        val pool = storedFavs.filter { (_, meta) -> meta.id != currentId }.ifEmpty { storedFavs }
+        return pool.random()
+    }
+
+    private fun triggerBackgroundPrefetchIfAppropriate() {
+        val active = currentActiveSettings
+        if (active.rotateFavoritesOnly || active.rotationPaused) return
+        scope.launch {
+            try {
+                artworkProvider.prefetchNextArtwork()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                logger.debug("Background prefetch skipped: ${e.message}")
+            }
+        }
+    }
+
     suspend fun reprocessCurrentWallpaper(fitMode: WallpaperFitMode): Result<Path> = runCatching {
         val current = _currentArtwork.value ?: throw IllegalStateException("No active artwork")
         val (path, metadata) = current
+        val active = currentActiveSettings
         val processor = ImageProcessor()
-        val reprocessed = processor.processImage(path, fitMode)
+        val reprocessed = processor.processImage(
+            imagePath = path,
+            fitMode = fitMode,
+            frameStyle = active.frameStyle,
+            plaqueMetadata = if (active.showMuseumPlaque) metadata else null
+        )
         val storedPath = artworkStorage.saveArtwork(reprocessed, metadata)
         wallpaperService.setWallpaper(storedPath).getOrThrow()
         syncLockScreenIfEnabled(storedPath)
+        artworkProvider.clearPrefetch()
         _currentArtwork.value = storedPath to metadata
         val now = System.currentTimeMillis()
         lastUpdateTime = now
         saveState(metadata, now, lastScheduledUpdateTime, lastRotationDate, lastScheduledSlot)
-        logger.info("Wallpaper reprocessed with fit mode $fitMode: ${metadata.title}")
+        logger.info("Wallpaper reprocessed with fit mode $fitMode, frame ${active.frameStyle}: ${metadata.title}")
         storedPath
     }
 

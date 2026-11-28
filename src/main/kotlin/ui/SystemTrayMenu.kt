@@ -184,6 +184,36 @@ class SystemTrayMenu(
                     }
                 })
 
+                // Pin / Unpin Current Artwork to Favorites
+                add(MenuItem("Pin / Unpin Favorite").apply {
+                    addActionListener {
+                        val current = serviceController.wallpaperManager.currentArtwork.value?.second
+                        if (current != null) {
+                            val pinned = serviceController.toggleFavorite(current.id)
+                            displayNotification(
+                                "Art Wallpaper",
+                                if (pinned) "Pinned to Favorites: ${current.title}" else "Removed from Favorites: ${current.title}"
+                            )
+                        }
+                    }
+                })
+
+                // Copy Current Artwork Citation
+                add(MenuItem("Copy Artwork Citation").apply {
+                    addActionListener {
+                        val current = serviceController.wallpaperManager.currentArtwork.value?.second
+                        if (current != null) {
+                            val yearPart = current.year?.let { " ($it)" } ?: ""
+                            val citation = "\"${current.title}\" by ${current.artist}$yearPart - ${current.source}"
+                            runCatching {
+                                val clipboard = Toolkit.getDefaultToolkit().systemClipboard
+                                clipboard.setContents(java.awt.datatransfer.StringSelection(citation), null)
+                                displayNotification("Art Wallpaper", "Copied citation to clipboard")
+                            }
+                        }
+                    }
+                })
+
                 addSeparator()
 
                 // Dynamic Pause / Resume item synchronized with ServiceController state

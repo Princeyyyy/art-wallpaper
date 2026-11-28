@@ -253,6 +253,104 @@ fun SettingsDialog(
 
                     Divider(color = ArtColors.DividerLine)
 
+                    // ── Section 4B: Museum Collections & Frame Studio ─────────────
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        SettingsSectionLabel("MUSEUM COLLECTIONS")
+
+                        val museumOptions = listOf(
+                            Triple("met", "The Met", "New York"),
+                            Triple("cma", "Cleveland", "Open Access"),
+                            Triple("aic", "Art Institute", "Chicago")
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            museumOptions.forEach { (id, label, sub) ->
+                                val active = id in settings.enabledSources
+                                ThemePill(
+                                    label = label,
+                                    subtitle = sub,
+                                    selected = active,
+                                    onClick = {
+                                        val next = if (active) {
+                                            if (settings.enabledSources.size > 1) settings.enabledSources - id else settings.enabledSources
+                                        } else {
+                                            settings.enabledSources + id
+                                        }
+                                        if (next != settings.enabledSources) {
+                                            onSettingsChange(settings.copy(enabledSources = next))
+                                        }
+                                    },
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
+                        }
+
+                        SettingsRow(
+                            label = "Rotate favorites only",
+                            description = "Cycle exclusively through your pinned favorite artworks",
+                            checked = settings.rotateFavoritesOnly,
+                            onCheckedChange = { enabled ->
+                                onSettingsChange(settings.copy(rotateFavoritesOnly = enabled))
+                            }
+                        )
+
+                        SettingsRow(
+                            label = "Prefer darker art in Dark Mode",
+                            description = "Favor moodier, lower-luminance paintings when dark theme is active",
+                            checked = settings.preferDarkArtInDarkMode,
+                            onCheckedChange = { enabled ->
+                                onSettingsChange(settings.copy(preferDarkArtInDarkMode = enabled))
+                            }
+                        )
+                    }
+
+                    Divider(color = ArtColors.DividerLine)
+
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        SettingsSectionLabel("FRAME STUDIO")
+
+                        val frameRows = FrameStyle.entries.chunked(2)
+                        frameRows.forEach { pair ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                pair.forEach { style ->
+                                    val styleSub = when (style) {
+                                        FrameStyle.CLASSIC_WALNUT -> "Hardwood & Gold"
+                                        FrameStyle.GALLERY_BLACK -> "Anodized Matte"
+                                        FrameStyle.ARCHIVAL_WHITE_MAT -> "Cotton Mat"
+                                        FrameStyle.FRAMELESS_AMBIENT -> "Shadow Float"
+                                    }
+                                    ThemePill(
+                                        label = style.label,
+                                        subtitle = styleSub,
+                                        selected = settings.frameStyle == style,
+                                        onClick = {
+                                            if (settings.frameStyle != style) {
+                                                onSettingsChange(settings.copy(frameStyle = style))
+                                            }
+                                        },
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                }
+                            }
+                        }
+
+                        SettingsRow(
+                            label = "Show subtle museum plaque",
+                            description = "Display a discreet title and artist placard in the bottom-right corner",
+                            checked = settings.showMuseumPlaque,
+                            onCheckedChange = { enabled ->
+                                onSettingsChange(settings.copy(showMuseumPlaque = enabled))
+                            }
+                        )
+                    }
+
+                    Divider(color = ArtColors.DividerLine)
+
                     // ── Section 5: In-App Updates ─────────────────────────────────
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         SettingsSectionLabel("SOFTWARE UPDATES")
@@ -565,7 +663,7 @@ fun SettingsDialog(
                                 color = ArtColors.PaperWhite
                             )
                             Text(
-                                "Open-access masterpieces curated from The Metropolitan Museum of Art",
+                                "Open-access masterpieces from The Met, Cleveland Museum of Art, and Art Institute of Chicago",
                                 style = MaterialTheme.typography.caption,
                                 color = ArtColors.PaperMuted
                             )

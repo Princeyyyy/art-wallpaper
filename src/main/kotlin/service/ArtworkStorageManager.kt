@@ -6,7 +6,8 @@ import org.slf4j.LoggerFactory
 
 class ArtworkStorageManager(
     baseDir: Path = Path.of(System.getProperty("user.home"), ".artwallpaper"),
-    private val maxStoredArtworks: Int = 20  // Lean cache: keep last 20 artworks to save disk space
+    private val maxStoredArtworks: Int = 20,  // Lean cache: keep last 20 non-pinned artworks to save disk space
+    private val favoritesProvider: () -> Set<String> = { emptySet() }
 ) {
     private val artworksDir = baseDir.resolve("artworks")
     private val metadataDir = baseDir.resolve("metadata")
@@ -99,12 +100,22 @@ class ArtworkStorageManager(
         return if (artworkPath.exists()) artworkPath else null
     }
 
+    fun exportArtwork(id: String, destination: Path): Result<Path> = runCatching {
+        val source = getArtworkPath(id)
+            ?: throw IllegalStateException("Artwork file not found for ID: $id")
+        destination.parent?.createDirectories()
+        source.copyTo(destination, overwrite = true)
+        destination
+    }
+
     fun cleanup() {
         try {
+            val pinnedIds = favoritesProvider()
             val artworks = getStoredArtworks()
-            if (artworks.size > maxStoredArtworks) {
-                // Sort by last modified time and keep only the most recent ones
-                val toDelete = artworks
+            val evictable = artworks.filter { (_, meta) -> meta.id !in pinnedIds }
+            if (evictable.size > maxStoredArtworks) {
+                // Sort non-pinned artworks by last modified time and keep only the most recent ones
+                val toDelete = evictable
                     .sortedByDescending { it.first.getLastModifiedTime() }
                     .drop(maxStoredArtworks)
                 

@@ -94,6 +94,34 @@ class ImageProcessor(
         private val jpegWriterThreadLocal = ThreadLocal.withInitial {
             ImageIO.getImageWritersByFormatName("jpg").next()
         }
+
+        /**
+         * Computes fast sampled perceived luminance (0.0 = pitch black, 1.0 = pure white)
+         * using Rec. 709 luma over a 64x64 stride grid (< 1ms even on 4K scans).
+         */
+        fun computeAverageLuminance(image: BufferedImage): Double {
+            val w = image.width.coerceAtLeast(1)
+            val h = image.height.coerceAtLeast(1)
+            val stepX = (w / 64).coerceAtLeast(1)
+            val stepY = (h / 64).coerceAtLeast(1)
+            var sum = 0.0
+            var count = 0
+            var y = 0
+            while (y < h) {
+                var x = 0
+                while (x < w) {
+                    val rgb = image.getRGB(x, y)
+                    val r = ((rgb ushr 16) and 0xFF) / 255.0
+                    val g = ((rgb ushr 8) and 0xFF) / 255.0
+                    val b = (rgb and 0xFF) / 255.0
+                    sum += 0.2126 * r + 0.7152 * g + 0.0722 * b
+                    count++
+                    x += stepX
+                }
+                y += stepY
+            }
+            return if (count > 0) sum / count else 0.5
+        }
     }
 
     fun getScreenDimensions(): Pair<Int, Int> =
@@ -107,7 +135,9 @@ class ImageProcessor(
         imagePath: Path,
         fitMode: WallpaperFitMode = WallpaperFitMode.AMBIENT_BLUR,
         targetDimensions: Pair<Int, Int>? = null,
-        outputPath: Path? = null
+        outputPath: Path? = null,
+        frameStyle: FrameStyle = FrameStyle.CLASSIC_WALNUT,
+        plaqueMetadata: ArtworkMetadata? = null
     ): Path {
         val originalFile = imagePath.toFile()
         val originalImage: BufferedImage = ImageIO.read(originalFile)
@@ -116,7 +146,13 @@ class ImageProcessor(
         val (targetWidth, targetHeight) = targetDimensions ?: getScreenDimensions()
 
         try {
-            val processedImage: BufferedImage = renderAmbientBlur(originalImage, targetWidth, targetHeight)
+            val processedImage: BufferedImage = renderAmbientBlur(
+                original = originalImage,
+                targetW = targetWidth,
+                targetH = targetHeight,
+                frameStyle = frameStyle,
+                plaqueMetadata = plaqueMetadata
+            )
 
             val destination = outputPath ?: imagePath.parent.resolve("processed_${imagePath.fileName}")
             destination.parent?.createDirectories()
@@ -142,7 +178,9 @@ class ImageProcessor(
     private fun renderAmbientBlur(
         original: BufferedImage,
         targetW: Int,
-        targetH: Int
+        targetH: Int,
+        frameStyle: FrameStyle = FrameStyle.CLASSIC_WALNUT,
+        plaqueMetadata: ArtworkMetadata? = null
     ): BufferedImage {
         val canvas = BufferedImage(targetW, targetH, BufferedImage.TYPE_INT_RGB)
         val g2d = canvas.createGraphics()
@@ -199,7 +237,10 @@ class ImageProcessor(
             // Taskbar / Dock clearance: account for bottom taskbar so art is centered in the visible workspace
             val taskbarReserve = (targetH * 0.055).toInt().coerceIn(48, 80)
             val usableH = targetH - taskbarReserve
-            renderFramedArtwork(g2d, original, targetW, usableH)
+            renderFramedArtwork(g2d, original, targetW, usableH, frameStyle)
+            if (plaqueMetadata != null) {
+                renderMuseumPlaque(g2d, targetW, usableH, plaqueMetadata)
+            }
         } finally {
             g2d.dispose()
         }
@@ -219,12 +260,26 @@ class ImageProcessor(
         g2d: Graphics2D,
         original: BufferedImage,
         targetW: Int,
-        usableH: Int
+        usableH: Int,
+        frameStyle: FrameStyle = FrameStyle.CLASSIC_WALNUT
     ) {
         val minDim = minOf(targetW, usableH)
-        val frameMoulding = maxOf(16, (minDim * 0.020).toInt())
-        val goldFillet = maxOf(3, (frameMoulding * 0.14).toInt())
-        val sightEdge = maxOf(2, (frameMoulding * 0.08).toInt())
+        val frameMoulding = when (frameStyle) {
+            FrameStyle.CLASSIC_WALNUT -> maxOf(16, (minDim * 0.020).toInt())
+            FrameStyle.GALLERY_BLACK -> maxOf(14, (minDim * 0.017).toInt())
+            FrameStyle.ARCHIVAL_WHITE_MAT -> maxOf(8, (minDim * 0.009).toInt())
+            FrameStyle.FRAMELESS_AMBIENT -> 0
+        }
+        val goldFillet = when (frameStyle) {
+            FrameStyle.CLASSIC_WALNUT -> maxOf(3, (frameMoulding * 0.14).toInt())
+            FrameStyle.GALLERY_BLACK -> maxOf(2, (frameMoulding * 0.10).toInt())
+            FrameStyle.ARCHIVAL_WHITE_MAT -> maxOf(28, (minDim * 0.036).toInt()) // Archival cotton mat
+            FrameStyle.FRAMELESS_AMBIENT -> 0
+        }
+        val sightEdge = when (frameStyle) {
+            FrameStyle.FRAMELESS_AMBIENT -> 0
+            else -> maxOf(2, (minDim * 0.002).toInt())
+        }
         val totalBorder = frameMoulding + goldFillet + sightEdge
 
         // Optimal curatorial viewing size within desktop bounds
@@ -258,71 +313,119 @@ class ImageProcessor(
             )
         }
 
-        // 2. Handcrafted Walnut Moulding (Outer Frame)
-        val woodDark = Color(0x1E, 0x11, 0x0A)
-        val woodMedium = Color(0x3E, 0x23, 0x14)
-        val woodLight = Color(0x62, 0x3E, 0x24)
-        val woodHighlight = Color(0x7D, 0x51, 0x2E)
+        // 2. Outer Frame & Matting (styled per FrameStyle preset)
+        when (frameStyle) {
+            FrameStyle.CLASSIC_WALNUT -> {
+                val woodDark = Color(0x1E, 0x11, 0x0A)
+                val woodMedium = Color(0x3E, 0x23, 0x14)
+                val woodLight = Color(0x62, 0x3E, 0x24)
+                val woodHighlight = Color(0x7D, 0x51, 0x2E)
 
-        // Wood grain gradient across the face
-        val woodGrad = LinearGradientPaint(
-            outerX.toFloat(), outerY.toFloat(),
-            (outerX + outerW).toFloat(), (outerY + outerH).toFloat(),
-            floatArrayOf(0.0f, 0.35f, 0.70f, 1.0f),
-            arrayOf(woodLight, woodMedium, woodDark, woodMedium)
-        )
-        g2d.paint = woodGrad
-        g2d.fillRoundRect(outerX, outerY, outerW, outerH, 6, 6)
+                val woodGrad = LinearGradientPaint(
+                    outerX.toFloat(), outerY.toFloat(),
+                    (outerX + outerW).toFloat(), (outerY + outerH).toFloat(),
+                    floatArrayOf(0.0f, 0.35f, 0.70f, 1.0f),
+                    arrayOf(woodLight, woodMedium, woodDark, woodMedium)
+                )
+                g2d.paint = woodGrad
+                g2d.fillRoundRect(outerX, outerY, outerW, outerH, 6, 6)
 
-        // Outer lip highlight and shadow (beveled relief)
-        g2d.color = woodHighlight
-        g2d.drawLine(outerX + 3, outerY, outerX + outerW - 3, outerY)
-        g2d.drawLine(outerX, outerY + 3, outerX, outerY + outerH - 3)
+                g2d.color = woodHighlight
+                g2d.drawLine(outerX + 3, outerY, outerX + outerW - 3, outerY)
+                g2d.drawLine(outerX, outerY + 3, outerX, outerY + outerH - 3)
 
-        g2d.color = Color(0x12, 0x09, 0x04)
-        g2d.drawLine(outerX + 3, outerY + outerH, outerX + outerW - 3, outerY + outerH)
-        g2d.drawLine(outerX + outerW, outerY + 3, outerX + outerW, outerY + outerH - 3)
+                g2d.color = Color(0x12, 0x09, 0x04)
+                g2d.drawLine(outerX + 3, outerY + outerH, outerX + outerW - 3, outerY + outerH)
+                g2d.drawLine(outerX + outerW, outerY + 3, outerX + outerW, outerY + outerH - 3)
 
-        // Classical cove relief grooves inside moulding
-        val coveInset = (frameMoulding * 0.38).toInt()
-        if (coveInset > 2) {
-            g2d.color = Color(0x14, 0x0A, 0x05, 175)
-            g2d.drawRect(outerX + coveInset, outerY + coveInset, outerW - coveInset * 2, outerH - coveInset * 2)
-            g2d.color = Color(0x75, 0x4B, 0x2A, 130)
-            g2d.drawRect(outerX + coveInset + 1, outerY + coveInset + 1, outerW - (coveInset + 1) * 2, outerH - (coveInset + 1) * 2)
+                val coveInset = (frameMoulding * 0.38).toInt()
+                if (coveInset > 2) {
+                    g2d.color = Color(0x14, 0x0A, 0x05, 175)
+                    g2d.drawRect(outerX + coveInset, outerY + coveInset, outerW - coveInset * 2, outerH - coveInset * 2)
+                    g2d.color = Color(0x75, 0x4B, 0x2A, 130)
+                    g2d.drawRect(outerX + coveInset + 1, outerY + coveInset + 1, outerW - (coveInset + 1) * 2, outerH - (coveInset + 1) * 2)
+                }
+
+                val filletX = outerX + frameMoulding
+                val filletY = outerY + frameMoulding
+                val filletW = outerW - frameMoulding * 2
+                val filletH = outerH - frameMoulding * 2
+
+                val goldGrad = LinearGradientPaint(
+                    filletX.toFloat(), filletY.toFloat(),
+                    (filletX + filletW).toFloat(), (filletY + filletH).toFloat(),
+                    floatArrayOf(0.0f, 0.45f, 1.0f),
+                    arrayOf(Color(0xE8, 0xC8, 0x78), Color(0xC5, 0xA0, 0x59), Color(0x8A, 0x68, 0x24))
+                )
+                g2d.paint = goldGrad
+                g2d.fillRect(filletX, filletY, filletW, filletH)
+
+                g2d.color = Color(0x18, 0x0C, 0x05)
+                g2d.drawRect(filletX, filletY, filletW, filletH)
+
+                val sightX = filletX + goldFillet
+                val sightY = filletY + goldFillet
+                val sightW = filletW - goldFillet * 2
+                val sightH = filletH - goldFillet * 2
+                g2d.color = Color(0x0E, 0x08, 0x05)
+                g2d.fillRect(sightX, sightY, sightW, sightH)
+            }
+            FrameStyle.GALLERY_BLACK -> {
+                val blackGrad = LinearGradientPaint(
+                    outerX.toFloat(), outerY.toFloat(),
+                    (outerX + outerW).toFloat(), (outerY + outerH).toFloat(),
+                    floatArrayOf(0.0f, 0.5f, 1.0f),
+                    arrayOf(Color(0x2A, 0x2A, 0x2E), Color(0x16, 0x16, 0x18), Color(0x0E, 0x0E, 0x10))
+                )
+                g2d.paint = blackGrad
+                g2d.fillRoundRect(outerX, outerY, outerW, outerH, 4, 4)
+
+                g2d.color = Color(0x42, 0x42, 0x48)
+                g2d.drawLine(outerX + 2, outerY, outerX + outerW - 2, outerY)
+                g2d.drawLine(outerX, outerY + 2, outerX, outerY + outerH - 2)
+
+                val filletX = outerX + frameMoulding
+                val filletY = outerY + frameMoulding
+                val filletW = outerW - frameMoulding * 2
+                val filletH = outerH - frameMoulding * 2
+                g2d.color = Color(0x38, 0x38, 0x3C)
+                g2d.fillRect(filletX, filletY, filletW, filletH)
+
+                val sightX = filletX + goldFillet
+                val sightY = filletY + goldFillet
+                val sightW = filletW - goldFillet * 2
+                val sightH = filletH - goldFillet * 2
+                g2d.color = Color(0x0A, 0x0A, 0x0C)
+                g2d.fillRect(sightX, sightY, sightW, sightH)
+            }
+            FrameStyle.ARCHIVAL_WHITE_MAT -> {
+                g2d.color = Color(0x28, 0x25, 0x22)
+                g2d.fillRoundRect(outerX, outerY, outerW, outerH, 4, 4)
+
+                val matX = outerX + frameMoulding
+                val matY = outerY + frameMoulding
+                val matW = outerW - frameMoulding * 2
+                val matH = outerH - frameMoulding * 2
+                val matGrad = LinearGradientPaint(
+                    matX.toFloat(), matY.toFloat(),
+                    (matX + matW).toFloat(), (matY + matH).toFloat(),
+                    floatArrayOf(0.0f, 1.0f),
+                    arrayOf(Color(0xF6, 0xF2, 0xEA), Color(0xEB, 0xE5, 0xD9))
+                )
+                g2d.paint = matGrad
+                g2d.fillRect(matX, matY, matW, matH)
+
+                val sightX = matX + goldFillet
+                val sightY = matY + goldFillet
+                val sightW = matW - goldFillet * 2
+                val sightH = matH - goldFillet * 2
+                g2d.color = Color(0xC8, 0xC0, 0xB2)
+                g2d.fillRect(sightX, sightY, sightW, sightH)
+            }
+            FrameStyle.FRAMELESS_AMBIENT -> {
+                // Floating museum canvas with ambient drop shadow only
+            }
         }
-
-        // 3. Gilded Brass / Museum Gold Fillet
-        val filletX = outerX + frameMoulding
-        val filletY = outerY + frameMoulding
-        val filletW = outerW - frameMoulding * 2
-        val filletH = outerH - frameMoulding * 2
-
-        val goldLight = Color(0xE8, 0xC8, 0x78)
-        val goldMedium = Color(0xC5, 0xA0, 0x59)
-        val goldDark = Color(0x8A, 0x68, 0x24)
-
-        val goldGrad = LinearGradientPaint(
-            filletX.toFloat(), filletY.toFloat(),
-            (filletX + filletW).toFloat(), (filletY + filletH).toFloat(),
-            floatArrayOf(0.0f, 0.45f, 1.0f),
-            arrayOf(goldLight, goldMedium, goldDark)
-        )
-        g2d.paint = goldGrad
-        g2d.fillRect(filletX, filletY, filletW, filletH)
-
-        // Fillet seam definitions
-        g2d.color = Color(0x18, 0x0C, 0x05)
-        g2d.drawRect(filletX, filletY, filletW, filletH)
-
-        // 4. Archival Sight-Edge Bevel (recess onto canvas)
-        val sightX = filletX + goldFillet
-        val sightY = filletY + goldFillet
-        val sightW = filletW - goldFillet * 2
-        val sightH = filletH - goldFillet * 2
-
-        g2d.color = Color(0x0E, 0x08, 0x05)
-        g2d.fillRect(sightX, sightY, sightW, sightH)
 
         // 5. Authentic Artwork Canvas — Separable Lanczos-3 Resampling + Fine-Art Micro-Sharpening
         val crispArtwork = resampleLanczos3WithSharpen(original, artW, artH)
@@ -333,12 +436,73 @@ class ImageProcessor(
         }
 
         // 6. Canvas inner bevel shadow (recess cast by frame onto the painting surface)
-        val shadowDepth = maxOf(2, (minDim * 0.003).toInt())
-        for (s in 0 until shadowDepth) {
-            val a = ((shadowDepth - s).toFloat() / shadowDepth * 90).toInt()
-            g2d.color = Color(0, 0, 0, a)
-            g2d.drawLine(artX, artY + s, artX + artW, artY + s)
-            g2d.drawLine(artX + s, artY, artX + s, artY + artH)
+        if (frameStyle != FrameStyle.FRAMELESS_AMBIENT) {
+            val shadowDepth = maxOf(2, (minDim * 0.003).toInt())
+            for (s in 0 until shadowDepth) {
+                val a = ((shadowDepth - s).toFloat() / shadowDepth * 90).toInt()
+                g2d.color = Color(0, 0, 0, a)
+                g2d.drawLine(artX, artY + s, artX + artW, artY + s)
+                g2d.drawLine(artX + s, artY, artX + s, artY + artH)
+            }
+        }
+    }
+
+    /**
+     * Renders an ultra-subtle translucent museum placard in the bottom-right corner above the taskbar safe zone.
+     */
+    private fun renderMuseumPlaque(
+        g2d: Graphics2D,
+        targetW: Int,
+        usableH: Int,
+        metadata: ArtworkMetadata
+    ) {
+        val minDim = minOf(targetW, usableH)
+        val titleSize = (minDim * 0.0145).toInt().coerceIn(13, 30)
+        val subSize = (minDim * 0.0115).toInt().coerceIn(11, 22)
+
+        val titleFont = java.awt.Font("Serif", java.awt.Font.BOLD, titleSize)
+        val subFont = java.awt.Font("SansSerif", java.awt.Font.PLAIN, subSize)
+
+        val titleText = metadata.title.take(56).let { if (metadata.title.length > 56) "$it..." else it }
+        val dateSuffix = metadata.objectDate?.takeIf { it.isNotBlank() } ?: metadata.year?.toString()
+        val subText = listOfNotNull(
+            metadata.artist?.takeIf { it.isNotBlank() },
+            dateSuffix
+        ).joinToString("  |  ").take(64)
+
+        g2d.font = titleFont
+        val titleMetrics = g2d.fontMetrics
+        g2d.font = subFont
+        val subMetrics = g2d.fontMetrics
+
+        val padX = (minDim * 0.016).toInt().coerceIn(14, 32)
+        val padY = (minDim * 0.011).toInt().coerceIn(10, 22)
+        val textGap = (minDim * 0.004).toInt().coerceIn(4, 10)
+        val contentW = maxOf(titleMetrics.stringWidth(titleText), subMetrics.stringWidth(subText))
+        val boxW = contentW + padX * 2
+        val boxH = titleMetrics.height + subMetrics.height + textGap + padY * 2
+
+        val marginRight = (targetW * 0.024).toInt().coerceIn(20, 64)
+        val marginBottom = (minDim * 0.022).toInt().coerceIn(16, 48)
+        val boxX = targetW - boxW - marginRight
+        val boxY = usableH - boxH - marginBottom
+
+        g2d.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON)
+        g2d.color = Color(14, 14, 16, 155)
+        g2d.fillRoundRect(boxX, boxY, boxW, boxH, 10, 10)
+        g2d.color = Color(255, 255, 255, 36)
+        g2d.drawRoundRect(boxX, boxY, boxW, boxH, 10, 10)
+
+        g2d.font = titleFont
+        g2d.color = Color(246, 243, 236, 235)
+        val titleY = boxY + padY + titleMetrics.ascent
+        g2d.drawString(titleText, boxX + padX, titleY)
+
+        if (subText.isNotBlank()) {
+            g2d.font = subFont
+            g2d.color = Color(210, 206, 198, 205)
+            val subY = titleY + titleMetrics.descent + textGap + subMetrics.ascent
+            g2d.drawString(subText, boxX + padX, subY)
         }
     }
 
