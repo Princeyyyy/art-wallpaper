@@ -1,6 +1,7 @@
 package service
 
 import AppInfo
+import exception.NetworkErrors
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -137,10 +138,27 @@ open class UpdateManager(
                     }
                 } else if (resultText.startsWith("SUCCESS", ignoreCase = true)) {
                     logger.info("Post-update verification succeeded: running v$currentVersion")
+                    pruneUpdaterLogs(maxAgeMs = 0L)
                 }
+            } else if (!journalFile.exists()) {
+                pruneUpdaterLogs(maxAgeMs = Duration.ofDays(7).toMillis())
             }
         } catch (e: Exception) {
             logger.debug("Could not inspect post-update result: ${e.message}")
+        }
+    }
+
+    private fun pruneUpdaterLogs(maxAgeMs: Long) {
+        val now = System.currentTimeMillis()
+        listOf("last_msi_install.log", "updater.log").forEach { name ->
+            val file = updatesDir.resolve(name)
+            if (file.exists()) {
+                val ageMs = runCatching { now - java.nio.file.Files.getLastModifiedTime(file).toMillis() }
+                    .getOrDefault(Long.MAX_VALUE)
+                if (maxAgeMs <= 0L || ageMs >= maxAgeMs) {
+                    runCatching { file.deleteIfExists() }
+                }
+            }
         }
     }
 
@@ -204,8 +222,9 @@ open class UpdateManager(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            logger.warn("Update check failed: ${e.message}")
-            val state = UpdateStatus.Error(e.message ?: "Could not check for updates")
+            val reason = NetworkErrors.describe(e)
+            logger.warn("Update check failed: $reason")
+            val state = UpdateStatus.Error(reason)
             if (!silent) _status.value = state
             return@withContext state
         }

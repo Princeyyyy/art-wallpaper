@@ -36,9 +36,9 @@ class ArtworkStorageManager(
             }
         }
         
-        // Save metadata
+        // Save metadata as explicit UTF-8
         metadataDir.resolve("${metadata.id}.json")
-            .writeText(json.encodeToString(metadata))
+            .writeText(json.encodeToString(metadata), Charsets.UTF_8)
         
         synchronized(this) {
             cachedArtworks = null
@@ -61,7 +61,7 @@ class ArtworkStorageManager(
         val metadataPath = metadataDir.resolve("$id.json")
         return if (metadataPath.exists()) {
             try {
-                json.decodeFromString<ArtworkMetadata>(metadataPath.readText())
+                json.decodeFromString<ArtworkMetadata>(metadataPath.readText(Charsets.UTF_8))
             } catch (e: Exception) {
                 logger.warn("Skipping corrupt metadata at $metadataPath: ${e.message}")
                 null

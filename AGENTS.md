@@ -6,9 +6,9 @@ This document defines core behavioral constraints, architecture rules, and devel
 
 ## 1. Git and Open-Source Governance Rules
 
-1. **`master` is Protected**:
-   - Never commit directly to `master` or push to `master`.
-   - When asked to implement a feature or fix, work on a dedicated branch (`feat/<name>`, `fix/<name>`).
+1. **Branching & Owner Workflow**:
+   - The repository owner (`@Princeyyyy`) works directly on `master` (the main branch).
+   - External contributors must never push directly to `master` and should work on a dedicated branch (`feat/<name>`, `fix/<name>`) and open a PR.
 2. **Owner-Only Merges & Releases**:
    - Only the repository owner (`@Princeyyyy`) has the authority to approve PRs, merge into `master`, or trigger releases.
    - Automated tests run on PRs. Never attempt to bypass CI checks.

@@ -72,6 +72,12 @@ dependencies {
 
 tasks.test {
     useJUnit()
+    if (System.getProperty("runBenchmarks") == "true") {
+        systemProperty("runBenchmarks", "true")
+        testLogging {
+            showStandardStreams = true
+        }
+    }
     doFirst {
         val byteBuddyAgent = classpath.files.firstOrNull {
             it.name.startsWith("byte-buddy-agent-") && it.name.endsWith(".jar")

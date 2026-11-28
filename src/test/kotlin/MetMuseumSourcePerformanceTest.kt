@@ -257,4 +257,49 @@ class MetMuseumSourcePerformanceTest {
         assertTrue(curatorial.narrative.contains("Edgar Degas"))
         assertTrue(curatorial.narrative.contains("European Paintings"))
     }
+
+    @Test
+    fun `HTTP 403 rate limit stops batch early and does not permanently blacklist artwork IDs`() = runTest {
+        val cacheDir = tempDir.resolve("cache-403")
+        val historyFile = tempDir.resolve("history-403.json")
+        val failedFile = tempDir.resolve("failed-403.json")
+        Files.createDirectories(cacheDir)
+
+        val objectCalls = AtomicInteger(0)
+        val httpClient = mockk<HttpClient>()
+        every { httpClient.send<Any>(any(), any()) } answers {
+            val req = firstArg<HttpRequest>()
+            val url = req.uri().toString()
+            when {
+                url.contains("/search?") -> {
+                    mockResponse(200, """{"total":12,"objectIDs":[101,102,103,104,105,106,107,108,109,110,111,112]}""")
+                }
+                url.contains("/objects/") -> {
+                    objectCalls.incrementAndGet()
+                    mockResponse(403, "Forbidden")
+                }
+                else -> mockResponse(404, "")
+            }
+        }
+
+        val failedStore = FailedArtworkStore(failedFile)
+        val historyManager = HistoryManager(historyFile)
+        val source = MetMuseumSource(
+            client = httpClient,
+            cacheDir = cacheDir,
+            historyManager = historyManager,
+            failedArtworkStore = failedStore,
+            parallelBatchSize = 2,
+            rateLimitBackoffMs = 0L,
+            departments = listOf(11)
+        )
+
+        val res = source.fetchRandomArtwork()
+        assertTrue(res.isFailure)
+        assertTrue(res.exceptionOrNull()?.message?.contains("403") == true)
+        // Two rate-limited batches of 2 should stop early instead of issuing all 12 requests
+        assertTrue(objectCalls.get() <= 4, "Expected early stop after rate limits, got ${objectCalls.get()} calls")
+        // Transient HTTP 403 must never pollute failed_artworks.json
+        assertEquals(0, failedStore.size())
+    }
 }

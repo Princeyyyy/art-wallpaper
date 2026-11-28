@@ -272,4 +272,12 @@ class PlatformServicesTest {
     fun `SystemFontFamily initializes safely without error`() {
         assertNotNull(SystemFontFamily)
     }
+
+    @Test
+    fun `WindowsWallpaperService encodePowerShellCommand preserves double-quoted throws in UTF-16LE Base64`() {
+        val script = "if (-not \$completed) { throw \"SetImageStreamAsync timed out\" }"
+        val encoded = WindowsWallpaperService.encodePowerShellCommand(script)
+        val decoded = String(java.util.Base64.getDecoder().decode(encoded), Charsets.UTF_16LE)
+        assertEquals(script, decoded)
+    }
 }

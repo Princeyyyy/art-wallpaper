@@ -42,6 +42,10 @@ class WindowsWallpaperService : WallpaperService {
         const val SPI_SETDESKWALLPAPER = 0x0014
         const val SPIF_UPDATEINIFILE = 0x01
         const val SPIF_SENDCHANGE = 0x02
+
+        internal fun encodePowerShellCommand(script: String): String {
+            return java.util.Base64.getEncoder().encodeToString(script.toByteArray(Charsets.UTF_16LE))
+        }
     }
 
     override fun setWallpaper(imagePath: Path): Result<Unit> = runCatching {
@@ -161,7 +165,7 @@ class WindowsWallpaperService : WallpaperService {
             "-NonInteractive",
             "-WindowStyle", "Hidden",
             "-ExecutionPolicy", "Bypass",
-            "-Command", script
+            "-EncodedCommand", encodePowerShellCommand(script)
         )
         pb.environment()["ART_LOCK_IMAGE_PATH"] = absolutePath
         pb.redirectErrorStream(true)

@@ -303,4 +303,25 @@ class UpdateManagerTest {
         assertEquals(listOf("/usr/bin/nohup", "/bin/bash", scriptFile.toAbsolutePath().toString()), cmd)
         assertFalse(cmd.any { it.contains("Art Wallpaper") })
     }
+
+    @Test
+    fun `post-update SUCCESS prunes stale updater logs while ERROR preserves them`() {
+        val successDir = tempDir.resolve("success-case")
+        Files.createDirectories(successDir)
+        val msiLog = successDir.resolve("last_msi_install.log").apply { writeText("msi log") }
+        val updaterLog = successDir.resolve("updater.log").apply { writeText("updater log") }
+        successDir.resolve("update_result.txt").writeText("SUCCESS")
+
+        UpdateManager(currentVersion = "4.3.2", updatesDir = successDir)
+        assertFalse(Files.exists(msiLog), "last_msi_install.log should be pruned after SUCCESS")
+        assertFalse(Files.exists(updaterLog), "updater.log should be pruned after SUCCESS")
+
+        val errorDir = tempDir.resolve("error-case")
+        Files.createDirectories(errorDir)
+        val errMsiLog = errorDir.resolve("last_msi_install.log").apply { writeText("msi failure log") }
+        errorDir.resolve("update_result.txt").writeText("ERROR:1603")
+
+        UpdateManager(currentVersion = "4.3.2", updatesDir = errorDir)
+        assertTrue(Files.exists(errMsiLog), "last_msi_install.log should be preserved after ERROR for debugging")
+    }
 }

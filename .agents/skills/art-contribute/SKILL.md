@@ -13,10 +13,9 @@ This document is the definitive operational manual for human developers and AI a
 
 To safeguard application stability, user privacy, and release integrity, the following rules apply without exception:
 
-1. **`master` is Strictly Protected**:
-   - Direct commits and direct pushes to `master` are disabled.
-   - Any attempt to push directly to `master` will be rejected by repository branch protection.
-   - All work must be conducted on dedicated topic branches (`feat/*`, `fix/*`, `perf/*`, `docs/*`, `refactor/*`, `test/*`, `chore/*`).
+1. **Branching & Owner Workflow**:
+   - The repository owner ([@Princeyyyy](https://github.com/Princeyyyy)) works directly on `master`.
+   - External contributors cannot push directly to `master` and must conduct all work on dedicated topic branches (`feat/*`, `fix/*`, `perf/*`, `docs/*`, `refactor/*`, `test/*`, `chore/*`) via pull requests.
 2. **Owner-Only Merges & Releases**:
    - The repository owner ([@Princeyyyy](https://github.com/Princeyyyy)) holds exclusive authority to approve pull requests, merge into `master`, and trigger official release builds.
    - No external contributor, automated agent, or collaborator may merge pull requests.

@@ -541,6 +541,10 @@ class WallpaperManager(
         }
 
         if (!now.isBefore(scheduledTime)) {
+            if (updateMutex.isLocked) {
+                logger.debug("Skipping periodic check: wallpaper update already in progress")
+                return
+            }
             logger.info("Scheduled rotation triggered: date=$todayStr, slot=$currentSlot (scheduled=$scheduledTime, now=$now)")
             scope.launch {
                 try {

@@ -6,6 +6,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
@@ -37,6 +38,7 @@ class MetMuseumSource(
         (cacheDir.parent ?: cacheDir).resolve("failed_artworks.json")
     ),
     private val parallelBatchSize: Int = 4,
+    private val rateLimitBackoffMs: Long = 2_500L,
     private val departments: List<Int> = listOf(
         11, // European Paintings (Rembrandt, Monet, Van Gogh, Vermeer, Cezanne, Degas, Seurat)
         15, // The Robert Lehman Collection (Renaissance, Impressionist & Post-Impressionist Masterpieces)
@@ -111,6 +113,7 @@ class MetMuseumSource(
         data class Success(val candidateId: Int, val artwork: ArtworkResponse, val imageFile: Path) : CandidateOutcome()
         data class PermanentFailure(val candidateId: Int, val reason: String) : CandidateOutcome()
         data class TransientFailure(val candidateId: Int, val error: Exception) : CandidateOutcome()
+        data class RateLimited(val candidateId: Int, val error: Exception) : CandidateOutcome()
         data class NetworkFailure(val error: Exception) : CandidateOutcome()
     }
 
@@ -142,6 +145,7 @@ class MetMuseumSource(
                         val sampledIds = sampleAvailableCandidateIds(objectIds, deptId, maxFetchAttempts)
                         val batchSize = parallelBatchSize.coerceAtLeast(1)
 
+                        var consecutiveRateLimits = 0
                         for (batch in sampledIds.chunked(batchSize)) {
                             val outcome = raceBatch(batch)
                             if (outcome.winner != null) {
@@ -149,6 +153,18 @@ class MetMuseumSource(
                             }
                             if (outcome.lastError != null) {
                                 lastError = outcome.lastError
+                            }
+                            if (outcome.rateLimited) {
+                                consecutiveRateLimits++
+                                if (rateLimitBackoffMs > 0) {
+                                    logger.warn("Met Museum API rate-limited (HTTP 403/429); backing off ${rateLimitBackoffMs}ms")
+                                    delay(rateLimitBackoffMs)
+                                }
+                                if (consecutiveRateLimits >= 2) {
+                                    throw outcome.lastError ?: IllegalStateException("Met Museum API rate-limited")
+                                }
+                            } else {
+                                consecutiveRateLimits = 0
                             }
                         }
 
@@ -178,7 +194,8 @@ class MetMuseumSource(
 
     private data class BatchRaceResult(
         val winner: Pair<Path, ArtworkMetadata>?,
-        val lastError: Exception?
+        val lastError: Exception?,
+        val rateLimited: Boolean = false
     )
 
     /**
@@ -192,6 +209,7 @@ class MetMuseumSource(
         val downloadedFiles = mutableListOf<Path>()
         var lastError: Exception? = null
         var winner: Pair<Path, ArtworkMetadata>? = null
+        var rateLimited = false
 
         for (candidateId in batch) {
             val job = launch(Dispatchers.IO) {
@@ -229,6 +247,13 @@ class MetMuseumSource(
                     is CandidateOutcome.TransientFailure -> {
                         logger.debug("Candidate ${outcome.candidateId} transient failure: ${outcome.error.message}")
                         lastError = outcome.error
+                    }
+                    is CandidateOutcome.RateLimited -> {
+                        logger.debug("Candidate ${outcome.candidateId} rate-limited: ${outcome.error.message}; cancelling remaining batch requests")
+                        lastError = outcome.error
+                        rateLimited = true
+                        jobs.forEach { it.cancel() }
+                        break
                     }
                     is CandidateOutcome.Success -> {
                         downloadedFiles.add(outcome.imageFile)
@@ -269,7 +294,7 @@ class MetMuseumSource(
             }
         }
 
-        BatchRaceResult(winner, lastError)
+        BatchRaceResult(winner, lastError, rateLimited)
     }
 
     /**
@@ -393,7 +418,7 @@ class MetMuseumSource(
                 .header("User-Agent", "ArtWallpaper-DesktopApp")
                 .timeout(Duration.ofSeconds(15))
                 .build()
-            val response = client.send(searchRequest, BodyHandlers.ofString())
+            val response = client.send(searchRequest, BodyHandlers.ofString(Charsets.UTF_8))
             if (response.statusCode() == 200) {
                 val resp = json.decodeFromString<ObjectIdsResponse>(response.body())
                 resp.objectIDs ?: emptyList()
@@ -419,7 +444,7 @@ class MetMuseumSource(
                 .header("User-Agent", "ArtWallpaper-DesktopApp")
                 .timeout(Duration.ofSeconds(15))
                 .build()
-            val fallbackResponse = client.send(fallbackRequest, BodyHandlers.ofString())
+            val fallbackResponse = client.send(fallbackRequest, BodyHandlers.ofString(Charsets.UTF_8))
             val resp = json.decodeFromString<ObjectIdsResponse>(fallbackResponse.body())
             resp.objectIDs ?: emptyList()
         }
@@ -445,10 +470,13 @@ class MetMuseumSource(
             .timeout(Duration.ofSeconds(15))
             .build()
 
-        val artworkResponse = client.send(artworkRequest, BodyHandlers.ofString())
+        val artworkResponse = client.send(artworkRequest, BodyHandlers.ofString(Charsets.UTF_8))
         val metaStatus = artworkResponse.statusCode()
         if (metaStatus == 404 || metaStatus == 410) {
             return CandidateOutcome.PermanentFailure(objectId, "metadata HTTP $metaStatus")
+        }
+        if (metaStatus == 403 || metaStatus == 429) {
+            return CandidateOutcome.RateLimited(objectId, IllegalStateException("Metadata HTTP $metaStatus"))
         }
         if (metaStatus != 200) {
             return CandidateOutcome.TransientFailure(objectId, IllegalStateException("Metadata HTTP $metaStatus"))
@@ -475,6 +503,9 @@ class MetMuseumSource(
         val imgStatus = imageResponse.statusCode()
         if (imgStatus == 404 || imgStatus == 410) {
             return CandidateOutcome.PermanentFailure(objectId, "image HTTP $imgStatus")
+        }
+        if (imgStatus == 403 || imgStatus == 429) {
+            return CandidateOutcome.RateLimited(objectId, IllegalStateException("Image HTTP $imgStatus"))
         }
         if (imgStatus != 200) {
             return CandidateOutcome.TransientFailure(objectId, IllegalStateException("Image HTTP $imgStatus"))
@@ -678,7 +709,7 @@ class MetMuseumSource(
                     .header("User-Agent", "ArtWallpaper-DesktopApp")
                     .timeout(Duration.ofSeconds(10))
                     .build()
-                val resp = client.send(req, BodyHandlers.ofString())
+                val resp = client.send(req, BodyHandlers.ofString(Charsets.UTF_8))
                 if (resp.statusCode() != 200) return@withContext metadata
 
                 val jsonParser = Json { ignoreUnknownKeys = true }
