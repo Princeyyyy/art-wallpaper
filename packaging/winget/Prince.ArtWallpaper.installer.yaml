@@ -1,0 +1,15 @@
+# Created using wingetcreate / Art Wallpaper release pipeline
+# yaml-language-server: $schema=https://aka.ms/winget-manifest.installer.1.6.0.schema.json
+
+PackageIdentifier: Prince.ArtWallpaper
+PackageVersion: 5.0.1
+InstallerLocale: en-US
+InstallerType: msi
+Scope: user
+UpgradeBehavior: install
+Installers:
+  - Architecture: x64
+    InstallerUrl: https://github.com/Princeyyyy/art-wallpaper/releases/download/v5.0.1/ArtWallpaper-5.0.1-Windows.msi
+    InstallerSha256: C24756ABB8557A7063EB4F7BA66A4B2C36260537A22BEC8318389BF0CDE352F3
+ManifestType: installer
+ManifestVersion: 1.6.0

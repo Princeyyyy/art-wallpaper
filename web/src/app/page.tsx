@@ -24,7 +24,9 @@ export default function GallerySalon() {
   const { tag, windowsMsiUrl, macDmgUrl } = useLatestRelease();
   const [curtainOpen, setCurtainOpen] = useState(false);
   const [activePiece, setActivePiece] = useState<Artwork>(ALL_MASTERPIECES[0]);
-  const [displayMode, setDisplayMode] = useState<"mantle" | "desktop">("mantle");
+  const [displayMode, setDisplayMode] = useState<"mantle" | "desktop">("desktop");
+  const [frameStyle, setFrameStyle] = useState<"walnut" | "black" | "white_mat" | "frameless">("walnut");
+  const [showPlaque, setShowPlaque] = useState<boolean>(true);
   const [mousePos, setMousePos] = useState({ x: 50, y: 35 });
 
   // Mouse spotlight coordinates
@@ -297,7 +299,7 @@ export default function GallerySalon() {
           </p>
 
           {/* Interactive Morph Slider */}
-          <div className="inline-flex items-center bg-[var(--surface-elevated)] p-1.5 rounded-full border border-[var(--border-subtle)] text-xs mb-12 shadow-sm">
+          <div className="inline-flex items-center bg-[var(--surface-elevated)] p-1.5 rounded-full border border-[var(--border-subtle)] text-xs mb-5 shadow-sm">
             <button
               onClick={() => setDisplayMode("mantle")}
               className={`flex items-center gap-2 px-5 py-2 rounded-full transition-all duration-300 ${
@@ -319,6 +321,46 @@ export default function GallerySalon() {
             >
               <Monitor className="w-3.5 h-3.5" />
               <span>2. Your Desktop Wallpaper (07:00 AM)</span>
+            </button>
+          </div>
+
+          {/* Interactive Frame Studio & Museum Plaque Controls (v5.0) */}
+          <div className="flex flex-wrap items-center justify-center gap-2 mb-10 text-[11px]">
+            {(
+              [
+                ["walnut", "Classic Walnut"],
+                ["black", "Gallery Matte Black"],
+                ["white_mat", "Archival White Mat"],
+                ["frameless", "Frameless Ambient"],
+              ] as const
+            ).map(([key, label]) => (
+              <button
+                key={key}
+                onClick={() => {
+                  setFrameStyle(key);
+                  setDisplayMode("desktop");
+                }}
+                className={`px-3.5 py-1.5 rounded-full border transition-all duration-200 ${
+                  frameStyle === key
+                    ? "border-[var(--gallery-gold)] bg-[var(--gallery-gold)]/15 text-[var(--gallery-gold)] font-medium"
+                    : "border-[var(--border-subtle)] bg-[var(--surface-elevated)] text-[var(--paper-muted)] hover:text-[var(--paper-white)] hover:border-[var(--gallery-gold)]/40"
+                }`}
+              >
+                {label}
+              </button>
+            ))}
+            <button
+              onClick={() => {
+                setShowPlaque((prev) => !prev);
+                setDisplayMode("desktop");
+              }}
+              className={`px-3.5 py-1.5 rounded-full border transition-all duration-200 ${
+                showPlaque
+                  ? "border-[var(--gallery-gold)] bg-[var(--gallery-gold)] text-[var(--canvas-bg)] font-semibold"
+                  : "border-[var(--border-subtle)] bg-[var(--surface-elevated)] text-[var(--paper-muted)] hover:text-[var(--paper-white)]"
+              }`}
+            >
+              Museum Plaque: {showPlaque ? "On" : "Off"}
             </button>
           </div>
 
@@ -364,26 +406,48 @@ export default function GallerySalon() {
                 <span className="text-[10px] text-white/50">The Met Collection</span>
               </div>
 
-              {/* The Framed Masterpiece strictly inside its physical moulding */}
+              {/* The Framed Masterpiece styled live by Frame Studio */}
               <div className="relative z-10 flex-1 flex items-center justify-center p-4 sm:p-6 min-h-0">
                 <div className="relative inline-flex items-center justify-center transition-transform duration-700 hover:scale-[1.01]">
                   {/* Multi-Level Museum Frame */}
                   <div
-                    className={`relative transition-all duration-700 flex items-center justify-center ${
-                      displayMode === "mantle"
-                        ? "p-4 sm:p-5 rounded-[4px] bg-gradient-to-br from-[#382618] via-[#22170E] to-[#120C07] shadow-[0_25px_60px_rgba(0,0,0,0.95)] ring-1 ring-[#D4AF37]/50"
-                        : "p-3 sm:p-4 rounded-[3px] bg-gradient-to-br from-[#4A2E1C] via-[#2C1A0F] to-[#160D07] shadow-[0_25px_65px_rgba(0,0,0,0.95)] ring-1 ring-[#C8A97E]/70"
+                    className={`relative transition-all duration-500 flex items-center justify-center ${
+                      frameStyle === "walnut"
+                        ? "p-3 sm:p-4 rounded-[3px] bg-gradient-to-br from-[#4A2E1C] via-[#2C1A0F] to-[#160D07] shadow-[0_25px_65px_rgba(0,0,0,0.95)] ring-1 ring-[#C8A97E]/70"
+                        : frameStyle === "black"
+                        ? "p-3 sm:p-3.5 rounded-[2px] bg-gradient-to-br from-[#2B2B30] via-[#161619] to-[#0B0B0D] shadow-[0_25px_65px_rgba(0,0,0,0.95)] ring-1 ring-white/15"
+                        : frameStyle === "white_mat"
+                        ? "p-2 sm:p-2.5 rounded-[2px] bg-[#262320] shadow-[0_25px_65px_rgba(0,0,0,0.9)] ring-1 ring-white/10"
+                        : "p-0 rounded-[2px] shadow-[0_28px_70px_rgba(0,0,0,0.95)]"
                     }`}
                   >
-                    {/* Gilded Brass Fillet Inlay Bead */}
-                    <div className="relative p-1 rounded-[2px] bg-[#16120D] ring-1 ring-[#D4AF37]/70 shadow-[inset_0_1px_3px_rgba(0,0,0,0.9)]">
+                    {/* Inner Fillet / Archival Cotton Mat */}
+                    <div
+                      className={`relative transition-all duration-500 ${
+                        frameStyle === "walnut"
+                          ? "p-1 rounded-[2px] bg-[#16120D] ring-1 ring-[#D4AF37]/70 shadow-[inset_0_1px_3px_rgba(0,0,0,0.9)]"
+                          : frameStyle === "black"
+                          ? "p-0.5 rounded-[1px] bg-[#0B0B0D] ring-1 ring-white/10"
+                          : frameStyle === "white_mat"
+                          ? "p-4 sm:p-6 rounded-[1px] bg-gradient-to-br from-[#F6F2EA] to-[#EAE4D7] shadow-[inset_0_1px_4px_rgba(0,0,0,0.25)]"
+                          : "p-0"
+                      }`}
+                    >
                       {/* Archival Sight-Edge Bevel Recess */}
-                      <div className="relative overflow-hidden rounded-[1px] shadow-[inset_0_3px_12px_rgba(0,0,0,0.95)] bg-black/90 flex items-center justify-center">
+                      <div
+                        className={`relative overflow-hidden rounded-[1px] flex items-center justify-center ${
+                          frameStyle === "white_mat"
+                            ? "ring-1 ring-[#C5BDB0] shadow-[inset_0_2px_6px_rgba(0,0,0,0.25)] bg-black/90"
+                            : frameStyle === "frameless"
+                            ? "bg-black/90"
+                            : "shadow-[inset_0_3px_12px_rgba(0,0,0,0.95)] bg-black/90"
+                        }`}
+                      >
                         {/* eslint-disable-next-line @next/next/no-img-element */}
                         <img
                           src={activePiece.src}
                           alt={activePiece.title}
-                          className="block w-auto h-auto max-h-[170px] sm:max-h-[230px] md:max-h-[260px] max-w-[75vw] sm:max-w-[420px] object-contain select-none shadow-sm"
+                          className="block w-auto h-auto max-h-[160px] sm:max-h-[215px] md:max-h-[245px] max-w-[75vw] sm:max-w-[400px] object-contain select-none shadow-sm"
                         />
                         {/* Specular oil canvas varnish sheen */}
                         <div className="absolute inset-0 bg-gradient-to-tr from-transparent via-white/[0.04] to-transparent pointer-events-none" />
@@ -391,13 +455,32 @@ export default function GallerySalon() {
                     </div>
                   </div>
                 </div>
+
+                {/* Optional Subtle Museum Plaque (Bottom-Right Safe Zone) */}
+                {showPlaque && displayMode === "desktop" && (
+                  <div className="absolute right-4 bottom-3 z-20 max-w-[260px] rounded-md bg-[#0E0E10]/70 backdrop-blur-md border border-white/15 px-3 py-2 text-left shadow-lg transition-all duration-300">
+                    <div className="font-serif text-[11px] font-semibold text-[#F6F3EC] truncate">
+                      {activePiece.title}
+                    </div>
+                    <div className="text-[10px] text-[#D2CEC6]/85 truncate">
+                      {activePiece.artist} · {activePiece.year}
+                    </div>
+                  </div>
+                )}
               </div>
 
               {/* Desktop Workspace Dock */}
               <div className="relative z-10 h-10 px-6 flex items-center justify-between text-[10px] text-white/60 bg-black/60 backdrop-blur-md border-t border-white/[0.08]">
                 <span>Art Wallpaper Client · Windows & macOS Native</span>
                 <span className="text-[#C29F6C] font-mono">
-                  Physical Walnut Frame · Silky Bokeh Background
+                  {frameStyle === "walnut"
+                    ? "Classic Walnut Frame"
+                    : frameStyle === "black"
+                    ? "Gallery Matte Black"
+                    : frameStyle === "white_mat"
+                    ? "Archival White Mat"
+                    : "Frameless Ambient"}{" "}
+                  · Silky Bokeh Background
                 </span>
               </div>
             </div>

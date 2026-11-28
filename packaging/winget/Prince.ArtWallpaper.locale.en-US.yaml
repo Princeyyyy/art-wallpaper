@@ -1,0 +1,30 @@
+# Created using wingetcreate / Art Wallpaper release pipeline
+# yaml-language-server: $schema=https://aka.ms/winget-manifest.defaultLocale.1.6.0.schema.json
+
+PackageIdentifier: Prince.ArtWallpaper
+PackageVersion: 5.0.1
+PackageLocale: en-US
+Publisher: Prince
+PublisherUrl: https://github.com/Princeyyyy
+PublisherSupportUrl: https://github.com/Princeyyyy/art-wallpaper/issues
+PrivacyUrl: https://art-wallpaper.vercel.app/privacy
+PackageName: Art Wallpaper
+PackageUrl: https://art-wallpaper.vercel.app/
+License: CC BY-NC 4.0
+LicenseUrl: https://github.com/Princeyyyy/art-wallpaper/blob/master/LICENSE
+ShortDescription: Daily curated open-access museum masterpieces framed on your desktop.
+Description: >-
+  Art Wallpaper transforms your Windows and macOS desktop into a quiet museum gallery.
+  Curated public domain artworks from The Metropolitan Museum of Art, The Cleveland Museum of Art,
+  and The Art Institute of Chicago are rendered with procedural museum frames, ambient bokeh matting,
+  and optional gallery plaques, with zero ads and zero telemetry.
+Tags:
+  - art
+  - museum
+  - wallpaper
+  - desktop
+  - open-source
+  - fine-art
+ReleaseNotesUrl: https://github.com/Princeyyyy/art-wallpaper/releases/tag/v5.0.1
+ManifestType: defaultLocale
+ManifestVersion: 1.6.0
