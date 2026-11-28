@@ -227,4 +227,53 @@ class MultiMuseumAndFavoritesTest {
             assertTrue(out.exists() && out.fileSize() > 10_000, "Expected rendered output for $style")
         }
     }
+
+    @Test
+    fun `fresh install initializes all v5 subsystems cleanly on an empty directory`() {
+        val freshDir = tempDir.resolve("fresh-install")
+        val favs = FavoritesManager(freshDir)
+        val history = HistoryManager(freshDir)
+        val storage = ArtworkStorageManager(freshDir, favoritesProvider = { favs.getFavoriteIds() })
+
+        assertTrue(favs.getFavoriteIds().isEmpty())
+        assertTrue(history.getHistory().isEmpty())
+        assertTrue(storage.getStoredArtworks().isEmpty())
+        assertEquals("5.0.0", AppInfo.version)
+    }
+
+    @Test
+    fun `in-place upgrade from v4_3_2 settings and legacy numeric history preserves all user state`() {
+        val upgradeDir = tempDir.resolve("upgrade-from-432")
+        Files.createDirectories(upgradeDir)
+
+        // Exact v4.3.2 settings.json payload (lacking all new v5.0.0 fields)
+        val legacySettingsJson = """{"changeIntervalHours":24,"updateTimeHour":7,"updateTimeMinute":0,"startWithSystem":false,"showNotifications":true,"displayStyle":"FILL","offlineRotationStrategy":"RANDOM","hasEnabledAutoStart":true,"isFirstRun":false,"notificationsEnabled":true,"autoCheckUpdates":true,"dismissedUpdateVersion":null,"hasSetUpdateTime":true,"themeMode":"SYSTEM","wallpaperFitMode":"AMBIENT_BLUR","syncLockScreen":true}"""
+        val json = kotlinx.serialization.json.Json {
+            ignoreUnknownKeys = true
+            coerceInputValues = true
+            encodeDefaults = true
+        }
+        val upgraded = json.decodeFromString<Settings>(legacySettingsJson)
+
+        // Preserved v4.3.2 user preferences
+        assertFalse(upgraded.isFirstRun)
+        assertFalse(upgraded.startWithSystem)
+        assertTrue(upgraded.syncLockScreen)
+        assertEquals(7, upgraded.updateTimeHour)
+
+        // Newly populated v5.0.0 defaults
+        assertEquals(setOf("met", "cma", "aic"), upgraded.enabledSources)
+        assertEquals(FrameStyle.CLASSIC_WALNUT, upgraded.frameStyle)
+        assertFalse(upgraded.showMuseumPlaque)
+        assertFalse(upgraded.rotateFavoritesOnly)
+        assertFalse(upgraded.rotationPaused)
+
+        // Legacy v4.3.2 numeric Met history.json + missing favorites.json upgrade cleanly
+        upgradeDir.resolve("history.json").toFile().writeText("""["12145","436170","39767"]""")
+        val history = HistoryManager(upgradeDir)
+        val favs = FavoritesManager(upgradeDir)
+        assertTrue(history.isInHistory("12145"))
+        assertTrue(history.isInHistory("436170"))
+        assertTrue(favs.getFavoriteIds().isEmpty())
+    }
 }

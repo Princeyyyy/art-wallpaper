@@ -6,25 +6,46 @@
   <img src="src/main/resources/icons/128x128.png" alt="ArtWallpaper Logo" width="64" height="64" />
 </p>
 
-<h1 align="center">ArtWallpaper Manager v4.3.2</h1>
+<h1 align="center">ArtWallpaper Manager v5.0.0</h1>
 
 <p align="center">
   <strong>Transform your Windows and macOS desktop into a daily museum gallery.</strong><br>
-  Curated masterpieces from The Metropolitan Museum of Art delivered automatically to your screen every day.
+  Curated open-access masterpieces from The Met, The Cleveland Museum of Art, and The Art Institute of Chicago delivered automatically to your screen every day.
 </p>
 
 <p align="center">
   <a href="https://art-wallpaper.vercel.app/"><img src="https://img.shields.io/badge/Web-art--wallpaper.vercel.app-000000?logo=vercel&logoColor=white" alt="Web Application" /></a>
-  <a href="#-features"><img src="https://img.shields.io/badge/Platform-Windows%2010%20%7C%2011%20%7C%20macOS-0078D6?logo=windows&logoColor=white" alt="Platform" /></a>
-  <a href="#-features"><img src="https://img.shields.io/badge/UI-Compose%20Desktop-4285F4?logo=jetpackcompose&logoColor=white" alt="Compose Desktop" /></a>
-  <a href="#-features"><img src="https://img.shields.io/badge/Language-Kotlin%202.1-7F52FF?logo=kotlin&logoColor=white" alt="Kotlin" /></a>
-  <a href="https://github.com/Princeyyyy/art-wallpaper/releases"><img src="https://img.shields.io/badge/Release-v4.3.2-C8A97E" alt="Release" /></a>
+  <a href="#features"><img src="https://img.shields.io/badge/Platform-Windows%2010%20%7C%2011%20%7C%20macOS-0078D6?logo=windows&logoColor=white" alt="Platform" /></a>
+  <a href="#features"><img src="https://img.shields.io/badge/UI-Compose%20Desktop-4285F4?logo=jetpackcompose&logoColor=white" alt="Compose Desktop" /></a>
+  <a href="#features"><img src="https://img.shields.io/badge/Language-Kotlin%202.1-7F52FF?logo=kotlin&logoColor=white" alt="Kotlin" /></a>
+  <a href="https://github.com/Princeyyyy/art-wallpaper/releases"><img src="https://img.shields.io/badge/Release-v5.0.0-C8A97E" alt="Release" /></a>
+  <a href="https://buymeacoffee.com/princeyyyy"><img src="https://img.shields.io/badge/Buy%20Me%20a%20Coffee-Support-FFDD00?logo=buymeacoffee&logoColor=black" alt="Buy Me a Coffee" /></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-CC%20BY--NC%204.0-lightgrey" alt="License" /></a>
 </p>
 
 ---
 
-## What's New in v4.0.0
+## What's New in v5.0.0
+
+- **Multi-Museum Curatorial Engine**: Seamlessly draws from **The Metropolitan Museum of Art**, **The Cleveland Museum of Art** (CC0 3,400px `.print` tier), and **The Art Institute of Chicago** (CC0 exact-width IIIF delivery) with automatic cross-museum failover and zero API keys required.
+- **Instant "Next Artwork" Engine (10x–20x Faster)**:
+  - Metadata-first parallel candidate race downloads only the winning artwork at display-appropriate resolution (cutting warm live fetches from 26–32 s to ~1.6–2.3 s).
+  - Background 1-artwork prefetch buffer turns manual **Next Artwork** clicks into an instant **< 10 ms** swap.
+- **Frame Studio & Optional Museum Plaque**:
+  - Choose from 4 procedural museum frame presets (*Classic Walnut*, *Gallery Matte Black*, *Archival White Mat*, *Frameless Ambient*).
+  - Opt-in subtle bottom-right museum placard displaying title, artist, and year above the taskbar safe zone.
+- **Favorites & Personal Collection**:
+  - One-click **Pin / Unpin Favorite** in the main window and system tray protects beloved works from automatic cache pruning.
+  - **Rotate Favorites Only** mode cycles exclusively through your pinned collection offline.
+  - **Prefer Darker Art in Dark Mode** luminance-aware curation.
+- **Slim jlink Runtime & Tuned JVM Ergonomics**:
+  - Trimmed modular OpenJDK runtime cuts the Windows installed footprint by **34%** (188 MB to 123 MB) with tuned background memory limits and 0% GPU drain.
+- **Reliability & Hygiene Hardening**:
+  - PowerShell `-EncodedCommand` lock screen sync, HTTP 403/429 rate-limit backoff, strict UTF-8 metadata I/O, and automatic post-update log pruning.
+
+---
+
+## Earlier Highlights (v4.x)
 
 - **Full macOS Support**: Native wallpaper setting via AppleScript System Events and macOS `LaunchAgents` auto-start `.plist` management.
 - **Dual Release Pipeline**: Automated manual GitHub Actions workflow building both **Windows MSI** (`packageMsi`) and **macOS DMG** (`packageDmg`) releases.
@@ -60,12 +81,12 @@ ArtWallpaper includes a complete professional multi-platform asset pack:
 
 ## Features
 
-- **Museum-Grade Curation**: Draws from the public domain collection of The Metropolitan Museum of Art (400,000+ open-access artworks).
-- **Automatic Daily Rotation**: Configurable refresh time (default 07:00 AM) that persists across reboots.
-- **Full-Bleed Gallery UI**: Editorial dark aesthetic with subtle scrims, title/artist typography, and smooth crossfades.
-- **Native System Tray & Menu Bar**: Runs discreetly in the Windows taskbar or macOS menu bar with dynamic pause/resume, instant refresh, and notification support.
+- **Museum-Grade Curation**: Draws from the public domain open-access collections of The Metropolitan Museum of Art, The Cleveland Museum of Art, and The Art Institute of Chicago.
+- **Automatic Daily Rotation**: Configurable refresh time (default 07:00 AM) that persists across reboots and wakes from sleep.
+- **Full-Bleed Gallery UI**: Editorial gallery aesthetic with Frame Studio presets, curatorial provenance details, and smooth crossfades.
+- **Native System Tray & Menu Bar**: Runs discreetly in the Windows taskbar or macOS menu bar with dynamic pause/resume, instant refresh, Pin Favorite, Copy Citation, and notification support.
 - **Smart Offline Fallback**: High-resolution artworks and JSON metadata stay saved locally in your personal gallery; if the internet is down, ArtWallpaper rotates through saved gems.
-- **Automatic Storage Pruning**: Keeps up to 100 recent artworks, automatically cleaning up orphaned files and cache artifacts.
+- **Automatic Storage Pruning with Favorites Protection**: Keeps up to 20 recent non-pinned artworks while permanently protecting pinned Favorites from eviction.
 - **Windows 11 Native Integration**: Immersive DWM dark mode title bar (`DWMWA_USE_IMMERSIVE_DARK_MODE`), native rounded window corners, live registry system theme detection (`AppsUseLightTheme`), and native Segoe UI Variable typography.
 - **macOS Native Integration**: Clean menu bar accessory (`LSUIElement=1` / `NSApplicationActivationPolicyAccessory` hiding Dock icon), live `AppleInterfaceStyle` detection, native Notification Center integration via `osascript`, and San Francisco typography.
 - **Cross-Platform Auto-Start**:
@@ -78,7 +99,7 @@ ArtWallpaper includes a complete professional multi-platform asset pack:
 ## Getting Started
 
 ### Windows Installation via MSI
-1. Download `ArtWallpaper-4.0.0-Windows.msi` from [Releases](https://github.com/Princeyyyy/art-wallpaper/releases).
+1. Download `ArtWallpaper-5.0.0-Windows.msi` from [Releases](https://github.com/Princeyyyy/art-wallpaper/releases).
 2. Run the installer. ArtWallpaper installs into:
    ```
    C:\Users\%USERNAME%\AppData\Local\Art Wallpaper
@@ -86,7 +107,7 @@ ArtWallpaper includes a complete professional multi-platform asset pack:
 3. Launch ArtWallpaper. The guided onboarding wizard will help you configure schedule, auto-start, and set your first masterpiece!
 
 ### macOS Installation via DMG
-1. Download `ArtWallpaper-4.0.0-macOS.dmg` from [Releases](https://github.com/Princeyyyy/art-wallpaper/releases).
+1. Download `ArtWallpaper-5.0.0-macOS.dmg` from [Releases](https://github.com/Princeyyyy/art-wallpaper/releases).
 2. Open the `.dmg` and drag **Art Wallpaper** into your `/Applications` folder.
 3. Launch the app from Spotlight or Applications.
    > **macOS Gatekeeper Note**: On macOS 14+ (Sonoma/Sequoia), if macOS prompts that the app cannot be opened because the developer cannot be verified, right-click `Art Wallpaper.app` in `/Applications` and choose **Open**, or run in Terminal:
@@ -117,6 +138,7 @@ All user data is stored safely in `%USERPROFILE%\.artwallpaper\` (Windows) or `~
 | `settings.json` | Active user preferences (update time, auto-start, notifications) |
 | `settings.json.bak` | Redundant backup copy automatically restored if primary file is corrupted |
 | `history.json` | Record of visited artwork IDs to prevent duplicate wallpapers |
+| `favorites.json` | User-pinned favorite artwork IDs protected from automatic eviction |
 | `logs/` | Daily rolling diagnostic logs |
 | `app.lock` | Single-instance lock storing active process ID |
 
@@ -127,7 +149,9 @@ All user data is stored safely in `%USERPROFILE%\.artwallpaper\` (Windows) or `~
 Right-click the ArtWallpaper icon in your Windows notification area or click the macOS menu bar icon:
 - **Art Wallpaper**: Displays the currently active artwork title.
 - **Open Art Wallpaper**: Brings the main gallery window to the foreground.
-- **Next Wallpaper**: Fetches and applies a new masterpiece immediately.
+- **Next Wallpaper**: Swaps to a new masterpiece immediately (instant via background prefetch).
+- **Pin / Unpin Favorite**: Protects the active artwork in your personal Favorites collection.
+- **Copy Artwork Citation**: Copies a formatted museum citation to your clipboard.
 - **Pause / Resume Auto-Update**: Dynamically pauses or resumes scheduled background rotation.
 - **Exit**: Performs safe coroutine cleanup, releases locks, and closes the application.
 
@@ -174,4 +198,4 @@ Detailed legal documentation and policies are maintained on the web application:
 ## License
 
 Licensed under [Creative Commons Attribution-NonCommercial 4.0 International (CC BY-NC 4.0)](http://creativecommons.org/licenses/by-nc/4.0/).
-Artworks delivered by the application belong to the public domain collections of The Metropolitan Museum of Art.
+Artworks delivered by the application belong to the public domain open-access collections of The Metropolitan Museum of Art, The Cleveland Museum of Art, and The Art Institute of Chicago.
