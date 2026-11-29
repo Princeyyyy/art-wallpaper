@@ -99,19 +99,33 @@ object ArtworkBitmapCache {
  * Avoids blocking the Compose rendering thread, ensuring smooth 60fps animations.
  */
 @Composable
-fun rememberArtworkBitmap(path: Path?): ImageBitmap? {
+fun rememberArtworkBitmap(path: Path?, reloadKey: Long = 0L): ImageBitmap? {
     if (path == null) return null
 
-    val fileModTime = remember(path) {
-        try { if (path.exists()) path.getLastModifiedTime().toMillis() else 0L } catch (_: Exception) { 0L }
+    // Always read live lastModifiedTime (not frozen in remember(path)) so in-place re-framing
+    // or plaque toggles immediately invalidate stale cached bitmaps.
+    val fileModTime = try {
+        if (path.exists()) path.getLastModifiedTime().toMillis() else 0L
+    } catch (_: Exception) {
+        0L
     }
 
-    var bitmap by remember(path, fileModTime) {
+    var lastSeenReloadKey by remember(path) { mutableStateOf(reloadKey) }
+    if (reloadKey != lastSeenReloadKey) {
+        lastSeenReloadKey = reloadKey
+        ArtworkBitmapCache.invalidate(path)
+    }
+
+    var bitmap by remember(path) {
         mutableStateOf(ArtworkBitmapCache.get(path, isThumbnail = false, expectedModTime = fileModTime))
     }
 
-    LaunchedEffect(path, fileModTime) {
-        if (bitmap != null) return@LaunchedEffect
+    LaunchedEffect(path, fileModTime, reloadKey) {
+        val cached = ArtworkBitmapCache.get(path, isThumbnail = false, expectedModTime = fileModTime)
+        if (cached != null) {
+            bitmap = cached
+            return@LaunchedEffect
+        }
         val loaded = withContext(Dispatchers.IO) {
             try {
                 if (path.exists()) {
@@ -124,7 +138,9 @@ fun rememberArtworkBitmap(path: Path?): ImageBitmap? {
                 null
             }
         }
-        bitmap = loaded
+        if (loaded != null) {
+            bitmap = loaded
+        }
     }
 
     return bitmap

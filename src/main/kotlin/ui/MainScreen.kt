@@ -101,6 +101,7 @@ fun MainScreen(
 
     val currentSettings by Settings.currentSettings.collectAsState()
     val isServiceRunning by serviceController.isServiceRunning.collectAsState()
+    val artworkRevision by serviceController.wallpaperManager.artworkRevision.collectAsState()
     var isFirstRun by remember { mutableStateOf(settings.isFirstRun) }
     var isLoading by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
@@ -609,6 +610,9 @@ fun MainScreen(
                             .border(BorderStroke(1.dp, ArtColors.CardBorder), RoundedCornerShape(12.dp))
                             .background(ArtColors.Surface)
                     ) {
+                        LaunchedEffect(currentArtwork?.first, artworkRevision) {
+                            currentArtwork?.first?.let { ArtworkBitmapCache.invalidate(it) }
+                        }
                         Crossfade(
                             targetState = currentArtwork,
                             modifier = Modifier.fillMaxSize(),
@@ -616,7 +620,7 @@ fun MainScreen(
                         ) { targetArtwork ->
                             if (targetArtwork != null) {
                                 val (path, metadata) = targetArtwork
-                                val bitmap = rememberArtworkBitmap(path)
+                                val bitmap = rememberArtworkBitmap(path, reloadKey = artworkRevision)
 
                                 Box(modifier = Modifier.fillMaxSize()) {
                                     if (bitmap != null) {
@@ -911,8 +915,15 @@ fun MainScreen(
                             if (currentArtwork != null && !isLoading) {
                                 OutlinedButton(
                                     onClick = {
-                                        coroutineScope.launch {
-                                            serviceController.reprocessWallpaper(currentSettings.wallpaperFitMode)
+                                        if (!isLoading) {
+                                            isLoading = true
+                                            coroutineScope.launch(Dispatchers.IO) {
+                                                try {
+                                                    serviceController.reprocessWallpaper(currentSettings.wallpaperFitMode)
+                                                } finally {
+                                                    withContext(Dispatchers.Main) { isLoading = false }
+                                                }
+                                            }
                                         }
                                     },
                                     modifier = Modifier.pointerHoverIcon(PointerIcon.Hand),
@@ -1011,8 +1022,13 @@ fun MainScreen(
                             serviceController.clearPrefetch()
                         }
                         if (frameOrPlaqueChanged) {
+                            isLoading = true
                             coroutineScope.launch(Dispatchers.IO) {
-                                serviceController.reprocessWallpaper(newSettings.wallpaperFitMode)
+                                try {
+                                    serviceController.reprocessWallpaper(newSettings.wallpaperFitMode)
+                                } finally {
+                                    withContext(Dispatchers.Main) { isLoading = false }
+                                }
                             }
                         }
                         if (!MacPlatform.isMac && newSettings.syncLockScreen && !wasSyncLockScreen) {

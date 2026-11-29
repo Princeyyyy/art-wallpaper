@@ -238,7 +238,7 @@ class MultiMuseumAndFavoritesTest {
         assertTrue(favs.getFavoriteIds().isEmpty())
         assertTrue(history.getHistory().isEmpty())
         assertTrue(storage.getStoredArtworks().isEmpty())
-        assertEquals("5.0.2", AppInfo.version)
+        assertEquals("5.0.3", AppInfo.version)
     }
 
     @Test
@@ -320,8 +320,11 @@ class MultiMuseumAndFavoritesTest {
             stateFile = dir.resolve("wallpaper_state.json")
         )
         manager.setWallpaperManually(storedPath, meta)
+        val initialRev = manager.artworkRevision.value
+        assertTrue(initialRev >= 1L, "Expected artworkRevision to increment on setWallpaperManually")
 
         // Reprocess across all 4 Frame Studio presets in sequence
+        var prevRev = initialRev
         for (style in listOf(
             FrameStyle.GALLERY_BLACK,
             FrameStyle.ARCHIVAL_WHITE_MAT,
@@ -332,6 +335,8 @@ class MultiMuseumAndFavoritesTest {
             manager.updateSettings(updatedSettings)
             val res = manager.reprocessCurrentWallpaper(WallpaperFitMode.AMBIENT_BLUR)
             assertTrue(res.isSuccess, "Expected clean reprocess for $style, got: ${res.exceptionOrNull()}")
+            assertTrue(manager.artworkRevision.value > prevRev, "Expected artworkRevision to advance on reprocess for $style")
+            prevRev = manager.artworkRevision.value
             // The clean unframed original must remain untouched and identical in size
             assertEquals(rawOriginal.fileSize(), storage.getOriginalPath(meta.id)!!.fileSize())
         }

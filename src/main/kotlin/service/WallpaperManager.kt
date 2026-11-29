@@ -63,6 +63,17 @@ class WallpaperManager(
     private val _currentArtwork = MutableStateFlow<Pair<Path, ArtworkMetadata>?>(null)
     val currentArtwork: StateFlow<Pair<Path, ArtworkMetadata>?> = _currentArtwork.asStateFlow()
 
+    // Monotonic revision counter incremented on every wallpaper update, re-frame, or OS sync
+    // so Compose UI always reloads in-place overwritten files even when Path & Metadata are equal.
+    private val _artworkRevision = MutableStateFlow(0L)
+    val artworkRevision: StateFlow<Long> = _artworkRevision.asStateFlow()
+
+    private fun publishActiveArtwork(path: Path, metadata: ArtworkMetadata) {
+        lastSuccessfulArtwork = path to metadata
+        _currentArtwork.value = path to metadata
+        _artworkRevision.value = _artworkRevision.value + 1L
+    }
+
     val isPendingScheduledRetry: Boolean
         get() = pendingNetworkRetry
 
@@ -218,8 +229,7 @@ class WallpaperManager(
                     val currentId = _currentArtwork.value?.second?.id
                     if (currentId != id) {
                         logger.info("Synchronized with active OS desktop wallpaper: ${meta.title} ($id)")
-                        _currentArtwork.value = osWallpaperPath to meta
-                        lastSuccessfulArtwork = osWallpaperPath to meta
+                        publishActiveArtwork(osWallpaperPath, meta)
                         val effectiveUpdateTime = if (lastUpdateTime > 0) {
                             lastUpdateTime
                         } else {
@@ -230,6 +240,9 @@ class WallpaperManager(
                             }
                         }
                         saveState(meta, effectiveUpdateTime, lastScheduledUpdateTime, lastRotationDate, lastScheduledSlot)
+                    } else {
+                        // Even when ID matches, bump revision so UI re-checks file mtime after external/in-place updates
+                        _artworkRevision.value = _artworkRevision.value + 1L
                     }
                     return true
                 }
@@ -407,8 +420,7 @@ class WallpaperManager(
                 val now = System.currentTimeMillis()
                 val rotationDate = LocalDate.now().toString()
                 val slot = currentScheduleSlot()
-                lastSuccessfulArtwork = storedPath to metadata
-                _currentArtwork.value = storedPath to metadata
+                publishActiveArtwork(storedPath, metadata)
                 lastScheduledUpdateTime = now
                 lastUpdateTime = now
                 lastRotationDate = rotationDate
@@ -588,8 +600,7 @@ class WallpaperManager(
             lastScheduledSlot = slot
             pendingNetworkRetry = false
             scheduleChangedBypassCooldown = false
-            _currentArtwork.value = path to metadata
-            lastSuccessfulArtwork = path to metadata
+            publishActiveArtwork(path, metadata)
             saveState(metadata, now, now, rotationDate, slot)
             scope.launch {
                 historyManager.addToHistory(metadata)
@@ -672,7 +683,7 @@ class WallpaperManager(
             wallpaperService.setWallpaper(storedPath).getOrThrow()
             syncLockScreenIfEnabled(storedPath)
             artworkProvider.clearPrefetch()
-            _currentArtwork.value = storedPath to metadata
+            publishActiveArtwork(storedPath, metadata)
             val now = System.currentTimeMillis()
             lastUpdateTime = now
             saveState(metadata, now, lastScheduledUpdateTime, lastRotationDate, lastScheduledSlot)
