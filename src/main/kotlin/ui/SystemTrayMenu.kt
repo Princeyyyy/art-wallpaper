@@ -25,6 +25,16 @@ class SystemTrayMenu(
     private var latestAvailableVersion: String? = null
 
     companion object {
+        internal fun shouldOpenWindowOnMouseClick(
+            isMac: Boolean,
+            button: Int,
+            clickCount: Int,
+            isPopupTrigger: Boolean
+        ): Boolean {
+            if (isMac) return false
+            if (isPopupTrigger) return false
+            return button == java.awt.event.MouseEvent.BUTTON1 && clickCount == 1
+        }
         private val MAC_ICON_SIZES = intArrayOf(16, 18, 20, 22, 24, 32, 36, 40, 44, 48, 64)
         private val DEFAULT_ICON_SIZES = intArrayOf(16, 20, 24, 32, 36, 40, 48, 64, 96, 128)
 
@@ -300,6 +310,27 @@ class SystemTrayMenu(
 
             trayIcon = TrayIcon(image, "Art Wallpaper", popup).apply {
                 isImageAutoSize = true
+                // Windows: single normal left-click opens/restores the main window immediately;
+                // right-click opens the PopupMenu. macOS keeps standard menu-bar click-to-open-menu.
+                if (!isMac) {
+                    addMouseListener(object : java.awt.event.MouseAdapter() {
+                        override fun mouseClicked(e: java.awt.event.MouseEvent) {
+                            if (shouldOpenWindowOnMouseClick(
+                                    isMac = false,
+                                    button = e.button,
+                                    clickCount = e.clickCount,
+                                    isPopupTrigger = e.isPopupTrigger
+                                )
+                            ) {
+                                try {
+                                    SwingUtilities.invokeLater { onShowWindow() }
+                                } catch (ex: Exception) {
+                                    logger.warn("Tray left-click activation failed", ex)
+                                }
+                            }
+                        }
+                    })
+                }
                 addActionListener {
                     try {
                         SwingUtilities.invokeLater { onShowWindow() }

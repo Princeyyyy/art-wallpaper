@@ -238,7 +238,7 @@ class MultiMuseumAndFavoritesTest {
         assertTrue(favs.getFavoriteIds().isEmpty())
         assertTrue(history.getHistory().isEmpty())
         assertTrue(storage.getStoredArtworks().isEmpty())
-        assertEquals("5.0.3", AppInfo.version)
+        assertEquals("5.0.4", AppInfo.version)
     }
 
     @Test

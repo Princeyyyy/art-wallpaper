@@ -159,6 +159,9 @@ private fun setupApplication(
             controller.triggerCheckIfRunning()
             windowVisibilityCallback?.invoke(true)
             activeAwtWindow?.let { win ->
+                if (win is java.awt.Frame) {
+                    win.extendedState = win.extendedState and java.awt.Frame.ICONIFIED.inv()
+                }
                 win.toFront()
                 WindowsPlatform.bringToFront(win)
             }
@@ -172,6 +175,9 @@ private fun setupApplication(
             windowVisibilityCallback?.invoke(true)
             updateDialogCallback?.invoke()
             activeAwtWindow?.let { win ->
+                if (win is java.awt.Frame) {
+                    win.extendedState = win.extendedState and java.awt.Frame.ICONIFIED.inv()
+                }
                 win.toFront()
                 WindowsPlatform.bringToFront(win)
             }

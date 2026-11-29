@@ -280,4 +280,32 @@ class PlatformServicesTest {
         val decoded = String(java.util.Base64.getDecoder().decode(encoded), Charsets.UTF_16LE)
         assertEquals(script, decoded)
     }
+
+    @Test
+    fun `SystemTrayMenu opens window on Windows single left-click only`() {
+        assertTrue(
+            SystemTrayMenu.shouldOpenWindowOnMouseClick(
+                isMac = false,
+                button = java.awt.event.MouseEvent.BUTTON1,
+                clickCount = 1,
+                isPopupTrigger = false
+            )
+        )
+        assertFalse(
+            SystemTrayMenu.shouldOpenWindowOnMouseClick(
+                isMac = false,
+                button = java.awt.event.MouseEvent.BUTTON3,
+                clickCount = 1,
+                isPopupTrigger = true
+            )
+        )
+        assertFalse(
+            SystemTrayMenu.shouldOpenWindowOnMouseClick(
+                isMac = true,
+                button = java.awt.event.MouseEvent.BUTTON1,
+                clickCount = 1,
+                isPopupTrigger = false
+            )
+        )
+    }
 }
