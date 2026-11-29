@@ -895,7 +895,7 @@ fun MainScreen(
                             }
                             Text(
                                 when {
-                                    isLoading -> "Downloading high-resolution painting from The Met..."
+                                    isLoading -> "Curating high-resolution museum masterpiece..."
                                     !isServiceRunning -> "Auto-rotation paused · Running silently in $trayLabel"
                                     else -> "Running silently in $trayLabel · Screen-fit active"
                                 },
@@ -1009,6 +1009,11 @@ fun MainScreen(
                         onSettingsChange(newSettings)
                         if (frameOrPlaqueChanged || sourceOrTasteChanged) {
                             serviceController.clearPrefetch()
+                        }
+                        if (frameOrPlaqueChanged) {
+                            coroutineScope.launch(Dispatchers.IO) {
+                                serviceController.reprocessWallpaper(newSettings.wallpaperFitMode)
+                            }
                         }
                         if (!MacPlatform.isMac && newSettings.syncLockScreen && !wasSyncLockScreen) {
                             coroutineScope.launch(Dispatchers.IO) {

@@ -10,6 +10,7 @@ class ArtworkStorageManager(
     private val favoritesProvider: () -> Set<String> = { emptySet() }
 ) {
     private val artworksDir = baseDir.resolve("artworks")
+    private val originalsDir = baseDir.resolve("originals")
     private val metadataDir = baseDir.resolve("metadata")
     // Fix #1 (Critical): @Volatile ensures cross-thread visibility; synchronized double-checked
     // locking serializes concurrent cache rebuilds without lock overhead on cache hits.
@@ -19,10 +20,27 @@ class ArtworkStorageManager(
 
     init {
         artworksDir.createDirectories()
+        originalsDir.createDirectories()
         metadataDir.createDirectories()
     }
 
     fun getArtworksDir(): Path = artworksDir
+
+    fun getOriginalsDir(): Path = originalsDir
+
+    fun saveOriginal(id: String, rawImagePath: Path): Path {
+        originalsDir.createDirectories()
+        val target = originalsDir.resolve("$id.jpg")
+        if (rawImagePath.toAbsolutePath().normalize() != target.toAbsolutePath().normalize()) {
+            rawImagePath.copyTo(target, overwrite = true)
+        }
+        return target
+    }
+
+    fun getOriginalPath(id: String): Path? {
+        val originalPath = originalsDir.resolve("$id.jpg")
+        return if (originalPath.exists()) originalPath else null
+    }
 
     fun saveArtwork(artwork: Path, metadata: ArtworkMetadata): Path {
         val targetPath = artworksDir.resolve("${metadata.id}.jpg")
@@ -121,6 +139,7 @@ class ArtworkStorageManager(
                 
                 toDelete.forEach { (path, metadata) ->
                     path.deleteIfExists()
+                    originalsDir.resolve("${metadata.id}.jpg").deleteIfExists()
                     metadataDir.resolve("${metadata.id}.json").deleteIfExists()
                     logger.info("Cleaned up old artwork: ${metadata.title}")
                 }
@@ -160,6 +179,16 @@ class ArtworkStorageManager(
                 if (id !in validArtworkIds) {
                     metadataPath.deleteIfExists()
                     logger.info("Cleaned up orphaned metadata file: ${metadataPath.fileName}")
+                }
+            }
+
+            if (originalsDir.exists()) {
+                originalsDir.listDirectoryEntries("*.jpg").forEach { origPath ->
+                    val id = origPath.nameWithoutExtension
+                    if (id !in validArtworkIds) {
+                        origPath.deleteIfExists()
+                        logger.info("Cleaned up orphaned original file: ${origPath.fileName}")
+                    }
                 }
             }
         } catch (e: Exception) {

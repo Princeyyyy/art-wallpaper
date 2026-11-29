@@ -647,25 +647,77 @@ class WallpaperManager(
 
     suspend fun reprocessCurrentWallpaper(fitMode: WallpaperFitMode): Result<Path> = runCatching {
         val current = _currentArtwork.value ?: throw IllegalStateException("No active artwork")
-        val (path, metadata) = current
+        val (_, metadata) = current
         val active = currentActiveSettings
+
+        // CRITICAL: Always re-frame from the clean unframed original — NEVER feed an already-framed
+        // artworks/{id}.jpg back into ImageProcessor (which would cause picture-in-picture frame nesting).
+        val unframedSource: Path = artworkStorage.getOriginalPath(metadata.id)
+            ?: downloadUnframedOriginal(metadata)
+            ?: throw IllegalStateException(
+                "Clean unframed original is not cached for '${metadata.title}'. Connect to the internet or click Next Artwork."
+            )
+
         val processor = ImageProcessor()
-        val reprocessed = processor.processImage(
-            imagePath = path,
-            fitMode = fitMode,
-            frameStyle = active.frameStyle,
-            plaqueMetadata = if (active.showMuseumPlaque) metadata else null
-        )
-        val storedPath = artworkStorage.saveArtwork(reprocessed, metadata)
-        wallpaperService.setWallpaper(storedPath).getOrThrow()
-        syncLockScreenIfEnabled(storedPath)
-        artworkProvider.clearPrefetch()
-        _currentArtwork.value = storedPath to metadata
-        val now = System.currentTimeMillis()
-        lastUpdateTime = now
-        saveState(metadata, now, lastScheduledUpdateTime, lastRotationDate, lastScheduledSlot)
-        logger.info("Wallpaper reprocessed with fit mode $fitMode, frame ${active.frameStyle}: ${metadata.title}")
-        storedPath
+        val tempOut = kotlin.io.path.createTempFile(artworkStorage.getArtworksDir().parent, "reframe-${metadata.id}-", ".jpg")
+        try {
+            val reprocessed = processor.processImage(
+                imagePath = unframedSource,
+                fitMode = fitMode,
+                outputPath = tempOut,
+                frameStyle = active.frameStyle,
+                plaqueMetadata = if (active.showMuseumPlaque) metadata else null
+            )
+            val storedPath = artworkStorage.saveArtwork(reprocessed, metadata)
+            wallpaperService.setWallpaper(storedPath).getOrThrow()
+            syncLockScreenIfEnabled(storedPath)
+            artworkProvider.clearPrefetch()
+            _currentArtwork.value = storedPath to metadata
+            val now = System.currentTimeMillis()
+            lastUpdateTime = now
+            saveState(metadata, now, lastScheduledUpdateTime, lastRotationDate, lastScheduledSlot)
+            logger.info("Wallpaper reprocessed cleanly from unframed original (${active.frameStyle}, plaque=${active.showMuseumPlaque}): ${metadata.title}")
+            storedPath
+        } finally {
+            runCatching { java.nio.file.Files.deleteIfExists(tempOut) }
+        }
+    }
+
+    private suspend fun downloadUnframedOriginal(metadata: ArtworkMetadata): Path? = withContext(Dispatchers.IO) {
+        val url = metadata.imageUrl.trim()
+        if (url.isBlank()) return@withContext null
+        try {
+            logger.info("Original unframed file missing for ${metadata.id}; downloading clean source from $url")
+            val client = java.net.http.HttpClient.newBuilder()
+                .connectTimeout(Duration.ofSeconds(15))
+                .followRedirects(java.net.http.HttpClient.Redirect.NORMAL)
+                .build()
+            val req = java.net.http.HttpRequest.newBuilder()
+                .uri(java.net.URI.create(url))
+                .header("User-Agent", "ArtWallpaper-DesktopApp")
+                .timeout(Duration.ofSeconds(25))
+                .GET()
+                .build()
+            val resp = client.send(req, java.net.http.HttpResponse.BodyHandlers.ofByteArray())
+            if (resp.statusCode() != 200) {
+                logger.warn("Could not re-download unframed original for ${metadata.id}: HTTP ${resp.statusCode()}")
+                return@withContext null
+            }
+            val bytes = resp.body()
+            if (bytes == null || bytes.isEmpty()) return@withContext null
+            val tempRaw = kotlin.io.path.createTempFile(artworkStorage.getOriginalsDir(), "dl-orig-${metadata.id}-", ".jpg")
+            try {
+                java.nio.file.Files.write(tempRaw, bytes)
+                artworkStorage.saveOriginal(metadata.id, tempRaw)
+            } finally {
+                runCatching { java.nio.file.Files.deleteIfExists(tempRaw) }
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            logger.warn("Failed to download unframed original for ${metadata.id}: ${NetworkErrors.describe(e)}")
+            null
+        }
     }
 
     private fun syncLockScreenIfEnabled(imagePath: Path) {

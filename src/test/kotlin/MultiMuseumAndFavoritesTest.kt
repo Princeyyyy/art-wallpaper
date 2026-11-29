@@ -238,7 +238,7 @@ class MultiMuseumAndFavoritesTest {
         assertTrue(favs.getFavoriteIds().isEmpty())
         assertTrue(history.getHistory().isEmpty())
         assertTrue(storage.getStoredArtworks().isEmpty())
-        assertEquals("5.0.1", AppInfo.version)
+        assertEquals("5.0.2", AppInfo.version)
     }
 
     @Test
@@ -275,5 +275,71 @@ class MultiMuseumAndFavoritesTest {
         assertTrue(history.isInHistory("12145"))
         assertTrue(history.isInHistory("436170"))
         assertTrue(favs.getFavoriteIds().isEmpty())
+    }
+
+    @Test
+    fun `reprocessCurrentWallpaper always renders from clean unframed original and never nests frames`() = runTest {
+        val dir = tempDir.resolve("reframe-no-nesting")
+        val storage = ArtworkStorageManager(dir)
+        val history = HistoryManager(dir)
+
+        // Create a distinct bright-red unframed original
+        val rawOriginal = writeSolidImage(dir.resolve("raw_unframed.jpg"), Color(220, 30, 30), 600, 400)
+        val meta = ArtworkMetadata(
+            id = "test_reframe_1",
+            title = "Agra Taj Mahal",
+            artist = "Samuel Bourne",
+            year = 1865,
+            description = "Albumen print",
+            source = "The Metropolitan Museum of Art",
+            imageUrl = ""
+        )
+        storage.saveOriginal(meta.id, rawOriginal)
+
+        val initialFramed = ImageProcessor(800 to 600).processImage(
+            imagePath = rawOriginal,
+            outputPath = dir.resolve("initial_framed.jpg"),
+            frameStyle = FrameStyle.CLASSIC_WALNUT
+        )
+        val storedPath = storage.saveArtwork(initialFramed, meta)
+
+        val fakeService = mockk<WallpaperService>(relaxed = true) {
+            every { setWallpaper(any()) } returns Result.success(Unit)
+            every { setLockScreenWallpaper(any()) } returns Result.success(Unit)
+        }
+        val fakeProvider = mockk<ArtworkProvider>(relaxed = true)
+        val fakeConnectivity = mockk<ConnectivityChecker> { every { isNetworkAvailable() } returns false }
+
+        val manager = service.WallpaperManager(
+            wallpaperService = fakeService,
+            artworkProvider = fakeProvider,
+            artworkStorage = storage,
+            historyManager = history,
+            connectivityChecker = fakeConnectivity,
+            settings = Settings(isFirstRun = false, frameStyle = FrameStyle.CLASSIC_WALNUT),
+            stateFile = dir.resolve("wallpaper_state.json")
+        )
+        manager.setWallpaperManually(storedPath, meta)
+
+        // Reprocess across all 4 Frame Studio presets in sequence
+        for (style in listOf(
+            FrameStyle.GALLERY_BLACK,
+            FrameStyle.ARCHIVAL_WHITE_MAT,
+            FrameStyle.FRAMELESS_AMBIENT,
+            FrameStyle.CLASSIC_WALNUT
+        )) {
+            val updatedSettings = Settings(isFirstRun = false, frameStyle = style, showMuseumPlaque = true)
+            manager.updateSettings(updatedSettings)
+            val res = manager.reprocessCurrentWallpaper(WallpaperFitMode.AMBIENT_BLUR)
+            assertTrue(res.isSuccess, "Expected clean reprocess for $style, got: ${res.exceptionOrNull()}")
+            // The clean unframed original must remain untouched and identical in size
+            assertEquals(rawOriginal.fileSize(), storage.getOriginalPath(meta.id)!!.fileSize())
+        }
+
+        // Verify guardrail: if original is deleted and imageUrl is blank, reprocess fails cleanly
+        // instead of EVER re-framing the already-framed artworks/{id}.jpg
+        Files.deleteIfExists(storage.getOriginalPath(meta.id)!!)
+        val blocked = manager.reprocessCurrentWallpaper(WallpaperFitMode.AMBIENT_BLUR)
+        assertTrue(blocked.isFailure, "Must refuse to re-frame already-framed wallpaper when original is missing")
     }
 }

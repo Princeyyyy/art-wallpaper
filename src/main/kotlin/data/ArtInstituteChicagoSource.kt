@@ -147,6 +147,15 @@ class ArtInstituteChicagoSource(
                         tempFile.writeBytes(bytes)
                         val activeSettings = Settings.currentSettings.value
                         val metadata = buildArtworkMetadata(item, winningUrl)
+                        runCatching {
+                            val originalsDir = (cacheDir.parent ?: cacheDir).resolve("originals")
+                            originalsDir.createDirectories()
+                            java.nio.file.Files.copy(
+                                tempFile,
+                                originalsDir.resolve("${metadata.id}.jpg"),
+                                java.nio.file.StandardCopyOption.REPLACE_EXISTING
+                            )
+                        }
                         val processed = imageProcessor.processImage(
                             imagePath = tempFile,
                             fitMode = activeSettings.wallpaperFitMode,

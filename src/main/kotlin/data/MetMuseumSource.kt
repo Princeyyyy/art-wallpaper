@@ -590,6 +590,16 @@ class MetMuseumSource(
         try {
             val activeSettings = Settings.currentSettings.value
             val metadata = buildArtworkMetadata(artwork)
+            // Preserve clean unframed original for lossless Frame Studio re-framing
+            runCatching {
+                val originalsDir = (cacheDir.parent ?: cacheDir).resolve("originals")
+                originalsDir.createDirectories()
+                java.nio.file.Files.copy(
+                    tempFile,
+                    originalsDir.resolve("${metadata.id}.jpg"),
+                    java.nio.file.StandardCopyOption.REPLACE_EXISTING
+                )
+            }
             val processedFile = imageProcessor.processImage(
                 imagePath = tempFile,
                 fitMode = activeSettings.wallpaperFitMode,
