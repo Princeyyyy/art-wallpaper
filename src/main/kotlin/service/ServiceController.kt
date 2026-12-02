@@ -240,6 +240,29 @@ class ServiceController(
     val favoriteIds: StateFlow<Set<String>>
         get() = favoritesManager?.favorites ?: MutableStateFlow(emptySet())
 
+    /**
+     * Pause is a persisted user setting, not a service shutdown: the wallpaper stays exactly as it is
+     * across restarts, wake-ups, and unrelated settings changes until the user explicitly resumes.
+     * Manual actions (Next Artwork, picking a stored artwork) still work while paused.
+     */
+    val isRotationPaused: Boolean
+        get() = Settings.currentSettings.value.rotationPaused
+
+    fun setRotationPaused(paused: Boolean) {
+        val current = Settings.currentSettings.value
+        if (current.rotationPaused == paused) return
+        val updated = current.copy(rotationPaused = paused)
+        Settings.updateCurrentSettings(updated)
+        wallpaperManager.updateSettings(updated)
+        logger.info(if (paused) "Rotation paused by user" else "Rotation resumed by user")
+        if (!paused) {
+            if (!_isServiceRunning.value && !updated.isFirstRun) {
+                serviceScope.launch { startService() }
+            }
+            triggerCheckIfRunning()
+        }
+    }
+
     fun isFavorite(id: String): Boolean = favoritesManager?.isFavorite(id) ?: false
 
     fun toggleFavorite(id: String): Boolean = favoritesManager?.toggleFavorite(id) ?: false

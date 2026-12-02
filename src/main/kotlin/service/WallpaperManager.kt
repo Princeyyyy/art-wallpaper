@@ -394,6 +394,13 @@ class WallpaperManager(
     }
 
     private suspend fun updateWallpaper(forceUpdate: Boolean = false) {
+        // Single choke point for every automatic rotation (startup catch-up, scheduled tick, wake,
+        // retry). While paused the current wallpaper must stay exactly as it is until the user resumes.
+        if (currentActiveSettings.rotationPaused) {
+            pendingNetworkRetry = false
+            logger.info("Automatic rotation is paused; keeping the current wallpaper")
+            return
+        }
         if (!updateMutex.tryLock()) {
             logger.info("Update already in progress, skipping")
             return

@@ -6,7 +6,7 @@
   <img src="src/main/resources/icons/128x128.png" alt="ArtWallpaper Logo" width="64" height="64" />
 </p>
 
-<h1 align="center">ArtWallpaper Manager v5.0.4</h1>
+<h1 align="center">ArtWallpaper Manager v5.0.5</h1>
 
 <p align="center">
   <strong>Transform your Windows and macOS desktop into a daily museum gallery.</strong><br>
@@ -18,7 +18,7 @@
   <a href="#features"><img src="https://img.shields.io/badge/Platform-Windows%2010%20%7C%2011%20%7C%20macOS-0078D6?logo=windows&logoColor=white" alt="Platform" /></a>
   <a href="#features"><img src="https://img.shields.io/badge/UI-Compose%20Desktop-4285F4?logo=jetpackcompose&logoColor=white" alt="Compose Desktop" /></a>
   <a href="#features"><img src="https://img.shields.io/badge/Language-Kotlin%202.1-7F52FF?logo=kotlin&logoColor=white" alt="Kotlin" /></a>
-  <a href="https://github.com/Princeyyyy/art-wallpaper/releases"><img src="https://img.shields.io/badge/Release-v5.0.4-C8A97E" alt="Release" /></a>
+  <a href="https://github.com/Princeyyyy/art-wallpaper/releases"><img src="https://img.shields.io/badge/Release-v5.0.5-C8A97E" alt="Release" /></a>
   <a href="https://buymeacoffee.com/princeyyyy"><img src="https://img.shields.io/badge/Buy%20Me%20a%20Coffee-Support-FFDD00?logo=buymeacoffee&logoColor=black" alt="Buy Me a Coffee" /></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-CC%20BY--NC%204.0-lightgrey" alt="License" /></a>
 </p>
@@ -40,6 +40,8 @@
   - **Prefer Darker Art in Dark Mode** luminance-aware curation.
 - **Slim jlink Runtime & Tuned JVM Ergonomics**:
   - Trimmed modular OpenJDK runtime cuts the Windows installed footprint by **34%** (188 MB to 123 MB) with tuned background memory limits and 0% GPU drain.
+- **Pause That Sticks**: Pause (from the window or tray) is a saved setting. Your current wallpaper stays exactly as it is across restarts, reboots, and wake-ups until you resume. Manual Next Artwork still works while paused.
+- **Lock Screen Section in Preferences**: Dedicated Windows lock screen sync toggle with a Sync Now button and clear error reporting; macOS shows how the system keeps the lock screen matched automatically.
 - **Reliability & Hygiene Hardening**:
   - PowerShell `-EncodedCommand` lock screen sync, Met HTTP 403/429 rate-limit backoff, rate-limit-free GitHub web-redirect updater fallback, strict UTF-8 metadata I/O, and automatic post-update log pruning.
 
@@ -99,7 +101,7 @@ ArtWallpaper includes a complete professional multi-platform asset pack:
 ## Getting Started
 
 ### Windows Installation via MSI
-1. Download `ArtWallpaper-5.0.4-Windows.msi` from [Releases](https://github.com/Princeyyyy/art-wallpaper/releases).
+1. Download `ArtWallpaper-5.0.5-Windows.msi` from [Releases](https://github.com/Princeyyyy/art-wallpaper/releases).
 2. Run the installer. ArtWallpaper installs into:
    ```
    C:\Users\%USERNAME%\AppData\Local\Art Wallpaper
@@ -107,7 +109,7 @@ ArtWallpaper includes a complete professional multi-platform asset pack:
 3. Launch ArtWallpaper. The guided onboarding wizard will help you configure schedule, auto-start, and set your first masterpiece!
 
 ### macOS Installation via DMG
-1. Download `ArtWallpaper-5.0.4-macOS.dmg` from [Releases](https://github.com/Princeyyyy/art-wallpaper/releases).
+1. Download `ArtWallpaper-5.0.5-macOS.dmg` from [Releases](https://github.com/Princeyyyy/art-wallpaper/releases).
 2. Open the `.dmg` and drag **Art Wallpaper** into your `/Applications` folder.
 3. Launch the app from Spotlight or Applications.
    > **macOS Gatekeeper Note**: On macOS 14+ (Sonoma/Sequoia), if macOS prompts that the app cannot be opened because the developer cannot be verified, right-click `Art Wallpaper.app` in `/Applications` and choose **Open**, or run in Terminal:

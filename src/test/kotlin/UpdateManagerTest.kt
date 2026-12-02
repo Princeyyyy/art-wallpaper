@@ -63,6 +63,8 @@ class UpdateManagerTest {
         assertTrue(UpdateManager.isNewerVersion("4.1.6", "4.1.5"))
         assertTrue(UpdateManager.isNewerVersion("4.1.6", "4.1.0"))
         assertTrue(UpdateManager.isNewerVersion("v4.1.6", "4.0.3"))
+        assertTrue(UpdateManager.isNewerVersion("5.0.5", "5.0.4"))
+        assertTrue(UpdateManager.isNewerVersion("v5.0.5", "5.0.4"))
         assertTrue(UpdateManager.isNewerVersion("5.0.1", "5.0.0"))
         assertTrue(UpdateManager.isNewerVersion("v5.0.1", "5.0.0"))
         assertTrue(UpdateManager.isNewerVersion("5.0.0", "4.3.2"))

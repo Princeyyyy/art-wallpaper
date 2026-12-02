@@ -101,6 +101,7 @@ fun MainScreen(
 
     val currentSettings by Settings.currentSettings.collectAsState()
     val isServiceRunning by serviceController.isServiceRunning.collectAsState()
+    val isRotationPaused = currentSettings.rotationPaused
     val artworkRevision by serviceController.wallpaperManager.artworkRevision.collectAsState()
     var isFirstRun by remember { mutableStateOf(settings.isFirstRun) }
     var isLoading by remember { mutableStateOf(false) }
@@ -851,7 +852,7 @@ fun MainScreen(
                                     modifier = Modifier
                                         .size(7.dp)
                                         .background(
-                                            if (isServiceRunning) Color(0xFF4CAF50) else Color(0xFFE0A84B),
+                                            if (!isRotationPaused) Color(0xFF4CAF50) else Color(0xFFE0A84B),
                                             CircleShape
                                         )
                                 )
@@ -871,28 +872,22 @@ fun MainScreen(
                                 )
                                 Surface(
                                     shape = RoundedCornerShape(10.dp),
-                                    color = if (isServiceRunning) Color(0xFF4CAF50).copy(alpha = 0.14f) else ArtColors.GalleryGold.copy(alpha = 0.14f),
+                                    color = if (!isRotationPaused) Color(0xFF4CAF50).copy(alpha = 0.14f) else ArtColors.GalleryGold.copy(alpha = 0.14f),
                                     border = BorderStroke(
                                         1.dp,
-                                        if (isServiceRunning) Color(0xFF4CAF50).copy(alpha = 0.45f) else ArtColors.GalleryGold.copy(alpha = 0.55f)
+                                        if (!isRotationPaused) Color(0xFF4CAF50).copy(alpha = 0.45f) else ArtColors.GalleryGold.copy(alpha = 0.55f)
                                     ),
                                     modifier = Modifier
                                         .clip(RoundedCornerShape(10.dp))
                                         .pointerHoverIcon(PointerIcon.Hand)
                                         .clickable {
-                                            coroutineScope.launch {
-                                                if (isServiceRunning) {
-                                                    serviceController.stopService()
-                                                } else {
-                                                    serviceController.startService()
-                                                }
-                                            }
+                                            serviceController.setRotationPaused(!isRotationPaused)
                                         }
                                 ) {
                                     Text(
-                                        text = if (isServiceRunning) "Pause" else "Paused · Resume",
+                                        text = if (!isRotationPaused) "Pause" else "Paused · Resume",
                                         style = MaterialTheme.typography.caption.copy(fontSize = 10.sp, fontWeight = FontWeight.SemiBold),
-                                        color = if (isServiceRunning) Color(0xFF66BB6A) else ArtColors.GalleryGold,
+                                        color = if (!isRotationPaused) Color(0xFF66BB6A) else ArtColors.GalleryGold,
                                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
                                     )
                                 }
@@ -900,7 +895,7 @@ fun MainScreen(
                             Text(
                                 when {
                                     isLoading -> "Curating high-resolution museum masterpiece..."
-                                    !isServiceRunning -> "Auto-rotation paused · Running silently in $trayLabel"
+                                    isRotationPaused -> "Rotation paused · This wallpaper stays until you resume"
                                     else -> "Running silently in $trayLabel · Screen-fit active"
                                 },
                                 style = MaterialTheme.typography.caption,

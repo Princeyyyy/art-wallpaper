@@ -226,18 +226,17 @@ class SystemTrayMenu(
 
                 addSeparator()
 
-                // Dynamic Pause / Resume item synchronized with ServiceController state
+                // Pause / Resume is a persisted setting so the current wallpaper stays until resumed
                 pauseResumeItem = MenuItem("Pause Auto-Update").apply {
                     addActionListener {
                         scope.launch {
                             try {
-                                if (serviceController.isServiceRunning.value) {
-                                    serviceController.stopService()
-                                    displayNotification("Art Wallpaper", "Auto-update paused")
-                                } else {
-                                    serviceController.startService()
-                                    displayNotification("Art Wallpaper", "Auto-update resumed")
-                                }
+                                val nowPaused = !serviceController.isRotationPaused
+                                serviceController.setRotationPaused(nowPaused)
+                                displayNotification(
+                                    "Art Wallpaper",
+                                    if (nowPaused) "Rotation paused - this wallpaper stays until you resume" else "Rotation resumed"
+                                )
                             } catch (e: CancellationException) {
                                 throw e
                             } catch (e: Exception) {
@@ -365,11 +364,11 @@ class SystemTrayMenu(
     }
 
     private fun observeState() {
-        // Observe running state to dynamically toggle Pause/Resume label
+        // Observe the persisted pause setting to keep the Pause/Resume label accurate (also after restarts)
         scope.launch {
-            serviceController.isServiceRunning.collect { isRunning ->
+            Settings.currentSettings.collect { current ->
                 SwingUtilities.invokeLater {
-                    pauseResumeItem?.label = if (isRunning) "Pause Auto-Update" else "Resume Auto-Update"
+                    pauseResumeItem?.label = if (current.rotationPaused) "Resume Auto-Update" else "Pause Auto-Update"
                 }
             }
         }

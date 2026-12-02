@@ -238,16 +238,83 @@ fun SettingsDialog(
                             }
                         )
 
-                        if (!isMac) {
+                    }
+
+                    Divider(color = ArtColors.DividerLine)
+
+                    // ── Section 3B: Lock Screen ───────────────────────────────────
+                    val lockScope = rememberCoroutineScope()
+                    var isSyncingLock by remember { mutableStateOf(false) }
+                    var lockSyncStatus by remember { mutableStateOf<String?>(null) }
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        SettingsSectionLabel("LOCK SCREEN")
+
+                        if (isMac) {
+                            Text(
+                                "On macOS Sonoma and later, your lock screen automatically shows your current desktop wallpaper, so it always matches each rotation.",
+                                style = MaterialTheme.typography.caption,
+                                color = ArtColors.PaperMuted
+                            )
+                        } else {
                             SettingsRow(
-                                label = "Sync lock screen wallpaper",
-                                description = "Keep your Windows lock screen in sync with your current artwork",
+                                label = "Sync lock screen with wallpaper",
+                                description = "Whenever the wallpaper rotates or you choose an artwork, your Windows lock screen is updated to match",
                                 checked = isSyncLockScreen,
                                 onCheckedChange = { enabled ->
                                     isSyncLockScreen = enabled
                                     onSettingsChange(settings.copy(syncLockScreen = enabled))
                                 }
                             )
+
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                OutlinedButton(
+                                    onClick = {
+                                        if (!isSyncingLock) {
+                                            isSyncingLock = true
+                                            lockSyncStatus = null
+                                            lockScope.launch {
+                                                val result = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                                                    serviceController?.wallpaperManager?.syncLockScreenWithCurrentWallpaper()
+                                                        ?: Result.failure(IllegalStateException("Wallpaper service is not available"))
+                                                }
+                                                lockSyncStatus = if (result.isSuccess) {
+                                                    "Lock screen updated to match your current wallpaper"
+                                                } else {
+                                                    "Could not update the lock screen: " +
+                                                        (result.exceptionOrNull()?.message?.lineSequence()?.firstOrNull()?.take(90) ?: "unknown error")
+                                                }
+                                                isSyncingLock = false
+                                            }
+                                        }
+                                    },
+                                    enabled = !isSyncingLock,
+                                    modifier = Modifier.pointerHoverIcon(PointerIcon.Hand),
+                                    colors = ButtonDefaults.outlinedButtonColors(
+                                        backgroundColor = Color.Transparent,
+                                        contentColor = ArtColors.GalleryGold
+                                    ),
+                                    border = BorderStroke(1.dp, ArtColors.GalleryGold.copy(alpha = 0.5f)),
+                                    shape = RoundedCornerShape(6.dp)
+                                ) {
+                                    Text(
+                                        if (isSyncingLock) "SYNCING..." else "SYNC NOW",
+                                        style = MaterialTheme.typography.button,
+                                        color = ArtColors.GalleryGold
+                                    )
+                                }
+                                lockSyncStatus?.let { status ->
+                                    Text(
+                                        status,
+                                        style = MaterialTheme.typography.caption,
+                                        color = ArtColors.PaperMuted,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                }
+                            }
                         }
                     }
 
